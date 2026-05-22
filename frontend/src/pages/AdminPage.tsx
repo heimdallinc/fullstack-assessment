@@ -1,40 +1,22 @@
-import { useEffect, useState } from "react";
-import { listOrdersAdmin, listProducts, updateProductAdmin } from "../api";
-import type { Order, Product } from "../types";
+import { useAdmin } from "../contexts/AdminContext";
 
 export default function AdminPage() {
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [products, setProducts] = useState<Product[]>([]);
-  const [editing, setEditing] = useState<Record<number, Partial<Product>>>({});
+  const {
+    orders,
+    products,
+    newProduct,
+    creating,
+    onChangeField,
+    save,
+    handleCreateProduct,
+    handleDeleteProduct,
+    updateNewProduct,
+    loading,
+    error,
+  } = useAdmin();
 
-  useEffect(() => {
-    listOrdersAdmin().then(setOrders);
-    listProducts().then(setProducts);
-  }, []);
-
-  function onChangeField(id: number, field: keyof Product, value: string) {
-    setEditing((prev) => ({
-      ...prev,
-      [id]: { ...prev[id], [field]: value },
-    }));
-  }
-
-  async function save(p: Product) {
-    const draft = editing[p.id] || {};
-    setProducts((current) =>
-      current.map((it) =>
-        it.id === p.id
-          ? { ...it, ...draft, price: String(draft.price ?? it.price) }
-          : it,
-      ),
-    );
-    await updateProductAdmin(p.id, {
-      price: draft.price !== undefined ? Number(draft.price) : undefined,
-      stock: draft.stock !== undefined ? Number(draft.stock) : undefined,
-      description: draft.description as string | undefined,
-      name: draft.name as string | undefined,
-    });
-  }
+  if (loading) return <p>Loading admin data...</p>;
+  if (error) return <p className="error">{error}</p>;
 
   return (
     <div className="page">
@@ -68,6 +50,48 @@ export default function AdminPage() {
 
       <section>
         <h2>Products</h2>
+
+        {/* Create Product Form - matches admin-product grid structure */}
+        <div className="admin-product create-form">
+          <input
+            type="text"
+            placeholder="SKU"
+            value={newProduct.sku}
+            onChange={(e) => updateNewProduct("sku", e.target.value)}
+          />
+          <input
+            type="text"
+            placeholder="Name"
+            value={newProduct.name}
+            onChange={(e) => updateNewProduct("name", e.target.value)}
+          />
+          <input
+            type="number"
+            placeholder="Price"
+            value={newProduct.price || ""}
+            onChange={(e) =>
+              updateNewProduct("price", Number(e.target.value) || 0)
+            }
+          />
+          <input
+            type="number"
+            placeholder="Stock"
+            value={newProduct.stock || ""}
+            onChange={(e) =>
+              updateNewProduct("stock", Number(e.target.value) || 0)
+            }
+          />
+          <textarea
+            placeholder="Description"
+            value={newProduct.description}
+            onChange={(e) => updateNewProduct("description", e.target.value)}
+          />
+          <button onClick={handleCreateProduct} disabled={creating}>
+            {creating ? "..." : "Create"}
+          </button>
+        </div>
+
+        {/* Existing Products List */}
         <ul className="admin-products">
           {products.map((p, idx) => (
             <li key={idx} className="admin-product">
@@ -93,6 +117,12 @@ export default function AdminPage() {
                 }
               />
               <button onClick={() => save(p)}>Save</button>
+              <button
+                onClick={() => handleDeleteProduct(p.id)}
+                className="delete"
+              >
+                Delete
+              </button>
             </li>
           ))}
         </ul>

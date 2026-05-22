@@ -1,6 +1,7 @@
 import { useNavigate } from "react-router-dom";
-import { useCart } from "../state/CartContext";
+import { useCart } from "../contexts/CartContext";
 import { createOrder } from "../api";
+import type { CartItem } from "../types";
 
 export default function CartPage() {
   const { items, total, remove, clear } = useCart();
@@ -33,7 +34,7 @@ export default function CartPage() {
     <div className="page">
       <h1>Cart</h1>
       <ul className="cart-list">
-        {items.map((item, idx) => (
+        {items.map((item: CartItem, idx) => (
           <li key={idx} className="cart-item">
             <span>{item.name}</span>
             <span>

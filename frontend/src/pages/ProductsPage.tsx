@@ -39,16 +39,28 @@ export default function ProductsPage() {
       </div>
       {loading && <p>Loading...</p>}
       <ul className="product-grid">
-        {products.map((p, idx) => (
-          <li key={idx} className="product-card">
-            <Link to={`/products/${p.id}`}>
-              <h3>{p.name}</h3>
-              <p className="sku">{p.sku}</p>
-              <p className="price">${p.price}</p>
-              <p className="stock">
-                {p.stock > 0 ? `${p.stock} in stock` : "Out of stock"}
-              </p>
-            </Link>
+        {products.map((p) => (
+          <li
+            key={p.id}
+            className={`product-card ${p.stock === 0 ? "out-of-stock" : ""}`}
+          >
+            {p.stock === 0 ? (
+              <div>
+                <h3>{p.name}</h3>
+                <p className="sku">{p.sku}</p>
+                <p className="price">${p.price}</p>
+                <p className="stock" aria-disabled="true">
+                  Out of stock
+                </p>
+              </div>
+            ) : (
+              <Link to={`/products/${p.id}`}>
+                <h3>{p.name}</h3>
+                <p className="sku">{p.sku}</p>
+                <p className="price">${p.price}</p>
+                <p className="stock">{p.stock} in stock</p>
+              </Link>
+            )}
           </li>
         ))}
       </ul>
