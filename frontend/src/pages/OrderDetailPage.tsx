@@ -1,30 +1,31 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { useParams } from "react-router-dom";
-import { chargeOrder, getOrder } from "../api";
-import type { Order } from "../types";
+import { useOrder } from "../contexts/OrderContext";
 
 export default function OrderDetailPage() {
-  const { id } = useParams();
-  const [order, setOrder] = useState<Order | null>(null);
-  const [paying, setPaying] = useState(false);
+  const { id } = useParams<{ id: string }>();
+  const { order, loading, error, isPending, fetchOrder, handleCharge } =
+    useOrder();
+
+  // Generate a unique idempotency key for this order once
+  const idempotencyKey = useMemo(() => {
+    if (!id) return "";
+    return `pay-${id}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+  }, [id]);
 
   useEffect(() => {
     if (!id) return;
-    getOrder(id).then(setOrder);
-
-    setInterval(() => {
-      getOrder(id).then(setOrder);
-    }, 2000);
-  }, [id]);
-
-  if (!order) return <p>Loading order...</p>;
+    fetchOrder(parseInt(id, 10));
+  }, [id, fetchOrder]);
 
   async function pay() {
-    setPaying(true);
-    const result = await chargeOrder(order!.id);
-    setOrder(result.order);
-    setPaying(false);
+    if (!idempotencyKey) return;
+    await handleCharge(idempotencyKey);
   }
+
+  if (error) return <p className="error">{error}</p>;
+  if (loading && !order) return <p>Loading order...</p>;
+  if (!order) return <p>Loading order...</p>;
 
   return (
     <div className="page">
@@ -36,8 +37,9 @@ export default function OrderDetailPage() {
 
       <h2>Items</h2>
       <ul>
-        {(order.items || []).map((item, idx) => (
-          <li key={idx}>
+        {(order.items || []).map((item) => (
+          // Use item.id instead of index
+          <li key={item.id}>
             {item.name} x {item.quantity} @ ${item.unitPrice}
           </li>
         ))}
@@ -46,16 +48,17 @@ export default function OrderDetailPage() {
       <h2>Payments</h2>
       {(order.payments || []).length === 0 && <p>No payments yet.</p>}
       <ul>
-        {(order.payments || []).map((p, idx) => (
-          <li key={idx}>
+        {(order.payments || []).map((p) => (
+          // Use a stable property like txnId or p.id instead of index
+          <li key={p.providerTxnId}>
             {p.status} - ${p.amount} ({p.providerTxnId})
           </li>
         ))}
       </ul>
 
       {order.status === "PENDING" && (
-        <button className="primary" onClick={pay}>
-          {paying ? "Charging..." : "Pay now"}
+        <button className="primary" disabled={loading} onClick={pay}>
+          {loading ? "Charging..." : "Pay now"}
         </button>
       )}
     </div>

@@ -5,6 +5,12 @@ const paymentGateway = require("./paymentGateway");
 const redis = require("../db/redis");
 const db = require("../db/postgres");
 
+let io = null;
+
+function setIOSocketInstance(socketIO) {
+  io = socketIO;
+}
+
 async function withTransaction(callback) {
   const client = await db.connect();
   try {
@@ -48,11 +54,7 @@ async function createOrder({ customerId, items, totalAmount }) {
   }
 
   for (const item of enrichedItems) {
-    await productsRepository.decrementStock(
-      item.productId,
-      item.quantity,
-      db,
-    );
+    await productsRepository.decrementStock(item.productId, item.quantity, db);
   }
 
   const order = await ordersRepository.createOrder({
@@ -68,8 +70,18 @@ async function chargeOrder({ orderId, idempotencyKey }) {
   if (idempotencyKey) {
     const cached = await redis.get(`idem:${idempotencyKey}`);
     if (cached) {
+      console.log(
+        "[Idempotency] Cache HIT for key:",
+        idempotencyKey,
+        "Returning cached response.",
+      );
       return JSON.parse(cached);
     }
+    console.log(
+      "[Idempotency] Cache MISS for key:",
+      idempotencyKey,
+      "Processing payment...",
+    );
   }
 
   const order = await ordersRepository.getOrderById(orderId);
@@ -100,6 +112,14 @@ async function chargeOrder({ orderId, idempotencyKey }) {
 
   const updatedOrder = await ordersRepository.markOrderAsPaid(order.id);
 
+  // Emit socket event to update frontend
+  if (io) {
+    io.emit("order:status-updated", {
+      orderId: updatedOrder.id,
+      order: updatedOrder,
+    });
+  }
+
   if (idempotencyKey) {
     await redis.set(
       `idem:${idempotencyKey}`,
@@ -126,7 +146,15 @@ async function processPaymentWebhook({
   });
 
   if (eventType === "payment_succeeded") {
-    await ordersRepository.markOrderAsPaid(orderId);
+    const updatedOrder = await ordersRepository.markOrderAsPaid(orderId);
+
+    // Emit socket event to update frontend
+    if (io) {
+      io.emit("order:status-updated", {
+        orderId: updatedOrder.id,
+        order: updatedOrder,
+      });
+    }
   }
 
   return { accepted: true };
@@ -152,4 +180,5 @@ module.exports = {
   processPaymentWebhook,
   getOrderById,
   listOrders,
+  setIOSocketInstance,
 };

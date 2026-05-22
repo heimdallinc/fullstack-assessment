@@ -10,13 +10,13 @@ const app = express();
 
 app.use(
   cors({
-    origin: "*",
+    origin: "http://localhost:5173",
     credentials: true,
   }),
 );
 
 app.use(express.json());
-
+app.use(express.urlencoded({ extended: true }));
 app.get("/health", (req, res) => {
   res.json({ status: "ok" });
 });
@@ -27,7 +27,8 @@ app.use("/payments", paymentsRoutes);
 app.use("/admin", adminRoutes);
 
 app.use((error, req, res, next) => {
-  console.error("Request failed", error.message);
+  console.error("[GlobalErrorHandler] Request failed:", error.message);
+  console.error("[GlobalErrorHandler] Stack:", error.stack);
   const status = error.status || 500;
   res.status(status).json({
     error: error.message || "Internal server error",

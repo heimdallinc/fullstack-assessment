@@ -72,6 +72,24 @@ async function createProduct({ sku, name, description, price, stock }) {
   return rows[0];
 }
 
+async function deleteProduct(productId) {
+  // First, delete any order_items associated with this product to avoid FK violation
+  const deleteItemsQuery = `
+    DELETE FROM order_items
+    WHERE product_id = $1
+  `;
+  await pool.query(deleteItemsQuery, [productId]);
+
+  // Now delete the product
+  const deleteProductQuery = `
+    DELETE FROM products
+    WHERE id = $1
+    RETURNING id
+  `;
+  const { rows } = await pool.query(deleteProductQuery, [productId]);
+  return rows.length > 0;
+}
+
 async function updateProduct(productId, { price, stock, description, name }) {
   const query = `
     UPDATE products
@@ -94,6 +112,23 @@ async function updateProduct(productId, { price, stock, description, name }) {
   return rows[0] || null;
 }
 
+async function checkStock(productId, quantity) {
+  const query = `
+    SELECT id, stock
+    FROM products
+    WHERE id = $1
+  `;
+  const { rows } = await pool.query(query, [productId]);
+  if (!rows[0]) {
+    return { exists: false, stock: 0 };
+  }
+  return {
+    exists: true,
+    stock: rows[0].stock,
+    available: rows[0].stock >= quantity,
+  };
+}
+
 module.exports = {
   listProducts,
   getProductById,
@@ -101,4 +136,6 @@ module.exports = {
   decrementStock,
   createProduct,
   updateProduct,
+  checkStock,
+  deleteProduct,
 };
