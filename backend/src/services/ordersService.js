@@ -138,6 +138,7 @@ async function processPaymentWebhook({
   eventType,
   payload,
 }) {
+  // Log webhook event first for audit trail
   await paymentsRepository.createWebhookEvent({
     providerEventId,
     orderId,
@@ -146,15 +147,37 @@ async function processPaymentWebhook({
   });
 
   if (eventType === "payment_succeeded") {
+    // Check if order is already paid to prevent double-processing (idempotency)
+    const existingOrder = await ordersRepository.getOrderById(orderId);
+    if (!existingOrder) {
+      console.warn(`[Webhook] Order ${orderId} not found, ignoring.`);
+      return { accepted: true, message: "Order not found, ignored" };
+    }
+
+    if (existingOrder.status === "PAID") {
+      console.log(
+        `[Webhook] Order ${orderId} already paid, ignoring duplicate event.`,
+      );
+      return { accepted: true, message: "Order already paid" };
+    }
+
+    // Process payment update
     const updatedOrder = await ordersRepository.markOrderAsPaid(orderId);
 
     // Emit socket event to update frontend
     if (io) {
+      console.log(
+        `[Webhook] Emitting order:${updatedOrder.id} update to clients.`,
+      );
       io.emit("order:status-updated", {
         orderId: updatedOrder.id,
         order: updatedOrder,
       });
     }
+  } else if (eventType === "payment_failed") {
+    // Handle failed payment if needed (e.g., update order status to FAILED)
+    console.log(`[Webhook] Payment failed for order ${orderId}`);
+    // TODO: Update order status if your business logic requires it
   }
 
   return { accepted: true };

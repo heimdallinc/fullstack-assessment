@@ -50,9 +50,12 @@ For each issue found, documented below:
         - If found, return the cached response immediately.
         - If not, process the charge, store the result in Redis with a TTL (e.g., 24h), and return it.
     2. Ensured the `payments` table has a unique constraint on `idempotency_key` as a database-level fallback.
+    3. **Webhook Idempotency**: Updated `processPaymentWebhook` to check if `order.status === 'PAID'` before processing, preventing duplicate updates from payment provider retries.
+    4. **Real-Time Updates**: Added Socket.io event emission (`order:status-updated`) in the webhook handler to notify the frontend instantly upon successful payment, eliminating the need for polling.
 - **Trade-offs**:
     - **Redis Dependency**: Payment processing now requires Redis to be available. If Redis is down, the system falls back to database constraints or rejects the request (depending on fallback strategy chosen).
     - **Storage Overhead**: Redis keys are stored for the TTL duration, though minimal in size.
+    - **WebSocket Complexity**: Added persistent Socket.io connections for real-time updates, requiring reconnection logic and horizontal scaling considerations.
 
 ### Issue: Database Concurrency & Overselling (Race Conditions)
 

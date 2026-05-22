@@ -7,6 +7,7 @@
     "dev": "nodemon src/server.js",
     "db:migrate": "node scripts/migrate.js",
     "db:seed": "node scripts/seed.js",
+    "webhook": "node scripts/simulate-webhook.js",
     "test": "jest --runInBand --detectOpenHandles"
   },
   "dependencies": {

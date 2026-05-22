@@ -32,7 +32,9 @@ export function OrderProvider({ children }: OrderProviderProps) {
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [socket, setSocket] = useState<ReturnType<typeof createSocket> | null>(null);
+  const [socket, setSocket] = useState<ReturnType<typeof createSocket> | null>(
+    null,
+  );
 
   // Initialize Socket.io once
   useEffect(() => {
@@ -53,12 +55,19 @@ export function OrderProvider({ children }: OrderProviderProps) {
     if (!socket) return;
 
     const handleOrderUpdate = (payload: { orderId: number; order: Order }) => {
-      if (order && payload.orderId === order.id) {
-        setOrder(payload.order);
-      } else if (!order && payload.orderId) {
-        // Optional: If you want to fetch the order when it updates and we don't have it yet
-        // fetchOrder(payload.orderId);
-      }
+      console.log("[Socket] Received order update:", payload);
+
+      // Update the order if it matches the current order
+      setOrder((prevOrder) => {
+        if (prevOrder && payload.orderId === prevOrder.id) {
+          console.log(`[Socket] Updating order ${payload.orderId} in state`);
+          return payload.order;
+        }
+        console.log(
+          `[Socket] Skipping update for order ${payload.orderId}, not currently viewing`,
+        );
+        return prevOrder;
+      });
     };
 
     socket.on("order:status-updated", handleOrderUpdate);
@@ -66,7 +75,7 @@ export function OrderProvider({ children }: OrderProviderProps) {
     return () => {
       socket.off("order:status-updated", handleOrderUpdate);
     };
-  }, [socket, order]);
+  }, [socket]); // Only depend on socket to avoid re-subscription
 
   const fetchOrder = useCallback(async (orderId: number | string) => {
     setLoading(true);
