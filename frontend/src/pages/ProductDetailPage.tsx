@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { createOrder, getProduct, checkProductStock } from "../api";
-import { useCart } from "../state/CartContext";
+import { useCart } from "../contexts/CartContext";
 import type { Product } from "../types";
 
 export default function ProductDetailPage() {

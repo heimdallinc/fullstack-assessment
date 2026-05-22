@@ -6,10 +6,11 @@ import CartPage from "./pages/CartPage";
 import OrderDetailPage from "./pages/OrderDetailPage";
 import AdminPage from "./pages/AdminPage";
 import OrdersListPage from "./pages/OrdersListPage";
-import { useCart } from "./state/CartContext";
+import { useCart } from "./contexts/CartContext";
 import type { Order } from "./types";
 import { listUserOrders } from "./api";
 import { OrderProvider } from "./contexts/OrderContext";
+import { AdminProvider } from "./contexts/AdminContext";
 
 // Current user ID (should ideally come from auth context in a real app)
 const CURRENT_USER_ID = "customer_001";
@@ -53,7 +54,14 @@ export default function App() {
               path="/orders"
               element={<OrdersListPage orders={userOrders} />}
             />
-            <Route path="/admin" element={<AdminPage />} />
+            <Route
+              path="/admin"
+              element={
+                <AdminProvider>
+                  <AdminPage />
+                </AdminProvider>
+              }
+            />
           </Routes>
         </OrderProvider>
       </main>
