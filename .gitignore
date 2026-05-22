@@ -6,6 +6,7 @@ coverage
 .DS_Store
 *.log
 *.tsbuildinfo
+.idea
 
 # Reviewer-only: full bug catalog and scoring rubric. Never commit.
 AssessmentOverview.md
