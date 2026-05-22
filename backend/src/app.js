@@ -1,6 +1,6 @@
 const express = require("express");
 const cors = require("cors");
-
+const env = require("./config/env")
 const productsRoutes = require("./routes/productsRoutes");
 const ordersRoutes = require("./routes/ordersRoutes");
 const paymentsRoutes = require("./routes/paymentsRoutes");
@@ -10,7 +10,7 @@ const app = express();
 
 app.use(
   cors({
-    origin: "http://localhost:5173",
+    origin: process.env.CORS_ORIGIN,
     credentials: true,
   }),
 );
