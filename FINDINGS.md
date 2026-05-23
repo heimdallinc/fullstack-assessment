@@ -62,6 +62,14 @@ Group by Backend / Frontend / Cross-cutting.
 - Fix: Added DOMPurify and sanitize product descriptions before passing them to `dangerouslySetInnerHTML`. This preserves limited rich HTML formatting while stripping dangerous markup/attributes.
 - Trade-offs: Client-side sanitization is a practical improvement for this app, but production systems should also validate/sanitize content server-side and define an explicit allowlist for supported formatting.
 
+### Issue: Order polling leaked intervals and payment could be double-submitted
+
+- Where: `frontend/src/pages/OrderDetailPage.tsx` (`useEffect` polling and `pay` handler) and `frontend/src/api.ts` (`chargeOrder`)
+- Why: The order detail page created a `setInterval` without cleanup, so navigating away or changing order ids left old pollers running. The Pay button stayed clickable while a charge was in flight and the frontend did not send an idempotency key.
+- Impact: Stale pollers could update unmounted/outdated pages, waste network calls, and show inconsistent state. Double-clicking Pay could send multiple charge requests, amplifying backend double-charge risks. Errors were also not visible to users.
+- Fix: Added interval cleanup and an `active` guard to avoid stale state updates, surfaced load/payment errors with `role="alert"`, disabled the Pay button while charging, guarded the handler against re-entry, and send a per-attempt `Idempotency-Key` header with charge requests.
+- Trade-offs: Polling still runs every two seconds even after terminal statuses. A more polished version could stop polling on `PAID`, `FAILED`, or `CANCELLED`, or use server-sent events/websockets for real-time updates.
+
 ## Cross-cutting
 
 ### Issue: <title>

@@ -7,23 +7,62 @@ export default function OrderDetailPage() {
   const { id } = useParams();
   const [order, setOrder] = useState<Order | null>(null);
   const [paying, setPaying] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
-    getOrder(id).then(setOrder);
 
-    setInterval(() => {
-      getOrder(id).then(setOrder);
-    }, 2000);
+    let active = true;
+
+    async function loadOrder() {
+      try {
+        const data = await getOrder(id!);
+        if (active) {
+          setOrder(data);
+          setError(null);
+        }
+      } catch (err) {
+        if (active) {
+          setError(err instanceof Error ? err.message : "Unable to load order");
+        }
+      }
+    }
+
+    loadOrder();
+    // Polling must be cleaned up on route changes/unmount to avoid stale updates.
+    const intervalId = window.setInterval(loadOrder, 2000);
+
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+    };
   }, [id]);
 
-  if (!order) return <p>Loading order...</p>;
+  if (!order) {
+    return (
+      <div className="page">
+        <p>Loading order...</p>
+        {error && <p role="alert">{error}</p>}
+      </div>
+    );
+  }
 
   async function pay() {
+    if (!order || paying) return;
+
     setPaying(true);
-    const result = await chargeOrder(order!.id);
-    setOrder(result.order);
-    setPaying(false);
+    setError(null);
+
+    try {
+      // One key per click lets backend safely dedupe retries for this payment attempt.
+      const idempotencyKey = crypto.randomUUID();
+      const result = await chargeOrder(order.id, idempotencyKey);
+      setOrder(result.order);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to charge order");
+    } finally {
+      setPaying(false);
+    }
   }
 
   return (
@@ -33,6 +72,7 @@ export default function OrderDetailPage() {
         Status: <span className={`status ${order.status}`}>{order.status}</span>
       </p>
       <p>Total: ${order.totalAmount}</p>
+      {error && <p role="alert">{error}</p>}
 
       <h2>Items</h2>
       <ul>
@@ -54,7 +94,7 @@ export default function OrderDetailPage() {
       </ul>
 
       {order.status === "PENDING" && (
-        <button className="primary" onClick={pay}>
+        <button className="primary" onClick={pay} disabled={paying}>
           {paying ? "Charging..." : "Pay now"}
         </button>
       )}

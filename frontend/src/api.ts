@@ -41,9 +41,15 @@ export function getOrder(id: number | string): Promise<Order> {
   return request<Order>(`/orders/${id}`);
 }
 
-export function chargeOrder(orderId: number): Promise<{ order: Order }> {
+export function chargeOrder(
+  orderId: number,
+  idempotencyKey: string,
+): Promise<{ order: Order }> {
   return request<{ order: Order }>(`/payments/charge`, {
     method: "POST",
+    headers: {
+      "Idempotency-Key": idempotencyKey,
+    },
     body: JSON.stringify({ orderId }),
   });
 }
