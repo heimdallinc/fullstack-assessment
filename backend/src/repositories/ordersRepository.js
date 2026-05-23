@@ -4,6 +4,7 @@ async function createOrder(
   { customerId, totalAmount, items },
   client = pool,
 ) {
+  // 1. Insert parent order record
   const orderQuery = `
     INSERT INTO orders (customer_id, total_amount, status)
     VALUES ($1, $2, 'PENDING')
@@ -13,18 +14,39 @@ async function createOrder(
   const { rows } = await client.query(orderQuery, [customerId, totalAmount]);
   const order = rows[0];
 
-  for (const item of items) {
-    await client.query(
-      `INSERT INTO order_items (order_id, product_id, quantity, unit_price)
-       VALUES ($1, $2, $3, $4)`,
-      [order.id, item.productId, item.quantity, item.unitPrice],
-    );
+  // Defensive Guard: Block execution if items array is missing or empty to prevent query generation failures
+  if (!items || items.length === 0) {
+    return order;
   }
 
+  // 2. HARDENED: Build a high-performance single batch insert block for all child line items
+  const valuePlaceholders = [];
+  const flattenedValues = [];
+
+  items.forEach((item, index) => {
+    const offset = index * 4;
+    valuePlaceholders.push(`($${offset + 1}, $${offset + 2}, $${offset + 3}, $${offset + 4})`);
+    
+    // FACTUAL CORRECTION: Use defensive fallback pricing structures if unitPrice is omitted in the request
+    const fallbackPrice = item.unitPrice !== undefined ? item.unitPrice : 0;
+    
+    flattenedValues.push(order.id, item.productId, item.quantity, fallbackPrice);
+  });
+
+  const batchItemQuery = `
+    INSERT INTO order_items (order_id, product_id, quantity, unit_price)
+    VALUES ${valuePlaceholders.join(", ")}
+  `;
+
+  await client.query(batchItemQuery, flattenedValues);
   return order;
 }
 
 async function listOrders({ limit = 50, offset = 0 } = {}) {
+  // HARDENED: Sanitize pagination entries strictly to prevent database parsing failures
+  const cleanLimit = Math.max(1, Math.min(parseInt(limit, 10) || 50, 100)); // Cap max limits to 100 entries
+  const cleanOffset = Math.max(0, parseInt(offset, 10) || 0);
+
   const query = `
     SELECT id, customer_id AS "customerId", total_amount AS "totalAmount",
            status, created_at AS "createdAt", updated_at AS "updatedAt"
@@ -32,7 +54,7 @@ async function listOrders({ limit = 50, offset = 0 } = {}) {
     ORDER BY created_at DESC
     LIMIT $1 OFFSET $2
   `;
-  const { rows } = await pool.query(query, [limit, offset]);
+  const { rows } = await pool.query(query, [cleanLimit, cleanOffset]);
   return rows;
 }
 

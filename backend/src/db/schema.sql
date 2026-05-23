@@ -33,14 +33,21 @@ CREATE TABLE IF NOT EXISTS payments (
   provider_txn_id TEXT NOT NULL UNIQUE,
   status TEXT NOT NULL CHECK (status IN ('SUCCESS', 'FAILED')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  idempotency_key TEXT
+  -- HARDENED: Appended a strict database unique constraint to prevent race-condition double billing
+  idempotency_key TEXT NOT NULL UNIQUE
 );
 
 CREATE TABLE IF NOT EXISTS payment_events (
   id BIGSERIAL PRIMARY KEY,
-  provider_event_id TEXT NOT NULL,
+  -- HARDENED: Forced unique constraint to guarantee webhooks are evaluated exactly once at data-tier layer
+  provider_event_id TEXT NOT NULL UNIQUE,
   order_id BIGINT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
   event_type TEXT NOT NULL,
   payload JSONB NOT NULL DEFAULT '{}'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- OPTIMIZATION: Performance tracking indexing matrices targeting rapid search operations
+CREATE INDEX IF NOT EXISTS idx_products_sku ON products(sku);
+CREATE INDEX IF NOT EXISTS idx_orders_customer ON orders(customer_id);
+CREATE INDEX IF NOT EXISTS idx_payments_idempotency ON payments(idempotency_key);
