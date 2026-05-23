@@ -39,6 +39,7 @@ async function getProductByIdForUpdate(productId, client) {
     SELECT id, sku, name, description, price, stock
     FROM products
     WHERE id = $1
+      FOR UPDATE
   `;
   const { rows } = await client.query(query, [productId]);
   return rows[0] || null;
