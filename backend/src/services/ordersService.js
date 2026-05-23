@@ -5,21 +5,6 @@ const paymentGateway = require("./paymentGateway");
 const redis = require("../db/redis");
 const db = require("../db/postgres");
 
-async function withTransaction(callback) {
-  const client = await db.connect();
-  try {
-    await client.query("BEGIN");
-    const result = await callback(client);
-    await client.query("COMMIT");
-    return result;
-  } catch (err) {
-    await client.query("ROLLBACK");
-    throw err;
-  } finally {
-    client.release();
-  }
-}
-
 async function createOrder({ customerId, items, totalAmount }) {
   if (!customerId || !Array.isArray(items) || items.length === 0) {
     const error = new Error("customerId and items are required");
