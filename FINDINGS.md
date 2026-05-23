@@ -70,6 +70,14 @@ Group by Backend / Frontend / Cross-cutting.
 - Fix: Added interval cleanup and an `active` guard to avoid stale state updates, surfaced load/payment errors with `role="alert"`, disabled the Pay button while charging, guarded the handler against re-entry, and send a per-attempt `Idempotency-Key` header with charge requests.
 - Trade-offs: Polling still runs every two seconds even after terminal statuses. A more polished version could stop polling on `PAID`, `FAILED`, or `CANCELLED`, or use server-sent events/websockets for real-time updates.
 
+### Issue: Product search used stale state and could display stale results
+
+- Where: `frontend/src/pages/ProductsPage.tsx` (`onChange`, product loading effect, product list keys)
+- Why: The input handler called `setQ()` and then immediately loaded using the previous `q` state value. Multiple in-flight searches could resolve out of order and overwrite newer results. Errors were only logged and product cards used array indexes as React keys.
+- Impact: Users could see search results for the wrong query, stale responses could replace current results, failures were silent, and index keys could cause incorrect list reconciliation when results changed.
+- Fix: Moved product loading into a `useEffect` keyed by `q`, added an `active` guard so stale responses are ignored after cleanup, surfaced errors with `role="alert"`, and switched product cards to stable `product.id` keys.
+- Trade-offs: Searches still fire on every keystroke. A production UI should debounce the query and/or use `AbortController` to cancel network requests instead of only ignoring stale responses.
+
 ## Cross-cutting
 
 ### Issue: <title>
