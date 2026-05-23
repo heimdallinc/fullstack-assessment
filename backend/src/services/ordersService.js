@@ -14,40 +14,54 @@ async function createOrder({ customerId, items, totalAmount }) {
     throw error;
   }
 
-  const enrichedItems = [];
-  for (const item of items) {
-    const product = await productsRepository.getProductById(item.productId);
-    if (!product) {
-      const error = new Error(`Product ${item.productId} not found`);
-      error.status = HTTP_STATUS.NOT_FOUND;
-      throw error;
-    }
-    if (product.stock < item.quantity) {
-      const error = new Error(`Insufficient stock for ${product.name}`);
-      //This is unprocessed entity not a conflict
-      error.status = HTTP_STATUS.UNPROCESSABLE_ENTITY;
-      throw error;
-    }
-    enrichedItems.push({
-      productId: product.id,
-      quantity: item.quantity,
-      unitPrice: Number(product.price),
-    });
-  }
+  return withTransaction(async (client) => {
+    const enrichedItems = [];
 
-  for (const item of enrichedItems) {
-    await productsRepository.decrementStock(
-      item.productId,
-      item.quantity,
-      db,
+    for (const item of items) {
+      const product = await productsRepository.getProductByIdForUpdate(
+          item.productId,
+          client
+      );
+
+      if (!product) {
+        const error = new Error(`Product ${item.productId} not found`);
+        error.status = HTTP_STATUS.NOT_FOUND;
+        throw error;
+      }
+
+      if (product.stock < item.quantity) {
+        const error = new Error(
+            `Insufficient stock for ${product.name}`
+        );
+        error.status = HTTP_STATUS.UNPROCESSABLE_ENTITY;
+        throw error;
+      }
+
+      enrichedItems.push({
+        productId: product.id,
+        quantity: item.quantity,
+        unitPrice: Number(product.price),
+      });
+    }
+
+    for (const item of enrichedItems) {
+      await productsRepository.decrementStock(
+          item.productId,
+          item.quantity,
+          client
+      );
+    }
+
+    const order = await ordersRepository.createOrder(
+        {
+          customerId,
+          totalAmount: Number(totalAmount),
+          items: enrichedItems,
+        },
+        client
     );
-  }
 
-  //Local variable order is redundant
-   return await ordersRepository.createOrder({
-    customerId,
-    totalAmount: Number(totalAmount),
-    items: enrichedItems,
+    return order;
   });
 }
 
