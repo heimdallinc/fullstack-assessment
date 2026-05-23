@@ -75,8 +75,8 @@ Group by Backend / Frontend / Cross-cutting.
 - Where: `frontend/src/pages/ProductsPage.tsx` (`onChange`, product loading effect, product list keys)
 - Why: The input handler called `setQ()` and then immediately loaded using the previous `q` state value. Multiple in-flight searches could resolve out of order and overwrite newer results. Errors were only logged and product cards used array indexes as React keys.
 - Impact: Users could see search results for the wrong query, stale responses could replace current results, failures were silent, and index keys could cause incorrect list reconciliation when results changed.
-- Fix: Moved product loading into a `useEffect` keyed by `q`, added an `active` guard so stale responses are ignored after cleanup, surfaced errors with `role="alert"`, and switched product cards to stable `product.id` keys.
-- Trade-offs: Searches still fire on every keystroke. A production UI should debounce the query and/or use `AbortController` to cancel network requests instead of only ignoring stale responses.
+- Fix: Debounced the search input, moved product loading into a `useEffect` keyed by the debounced query, added `AbortController` cancellation so stale in-flight searches are aborted, surfaced errors with `role="alert"`, and switched product cards to stable `product.id` keys.
+- Trade-offs: The debounce delay is fixed at 300ms. A production UI might tune this based on analytics, add a minimum query length, or use server-side ranking/pagination for larger catalogs.
 
 ## Cross-cutting
 

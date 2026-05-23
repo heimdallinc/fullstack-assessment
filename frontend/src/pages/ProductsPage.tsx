@@ -6,29 +6,36 @@ import type { Product } from "../types";
 export default function ProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [q, setQ] = useState("");
+  const [debouncedQ, setDebouncedQ] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    let active = true;
+    // Debounce typing so search does not issue a network request on every keystroke.
+    const timeoutId = window.setTimeout(() => setDebouncedQ(q), 300);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [q]);
+
+  useEffect(() => {
+    const controller = new AbortController();
 
     async function loadProducts() {
       setLoading(true);
       try {
-        const data = await listProducts(q);
-        // Ignore stale responses when a slower previous search resolves after a newer one.
-        if (active) {
-          setProducts(data);
-          setError(null);
-        }
+        const data = await listProducts(debouncedQ, controller.signal);
+        setProducts(data);
+        setError(null);
       } catch (err) {
-        if (active) {
-          setError(
-            err instanceof Error ? err.message : "Unable to load products",
-          );
+        if (err instanceof DOMException && err.name === "AbortError") {
+          return;
         }
+
+        setError(
+          err instanceof Error ? err.message : "Unable to load products",
+        );
       } finally {
-        if (active) {
+        if (!controller.signal.aborted) {
           setLoading(false);
         }
       }
@@ -37,9 +44,10 @@ export default function ProductsPage() {
     loadProducts();
 
     return () => {
-      active = false;
+      // Cancel the previous search so slower responses cannot overwrite newer results.
+      controller.abort();
     };
-  }, [q]);
+  }, [debouncedQ]);
 
   return (
     <div className="page">
