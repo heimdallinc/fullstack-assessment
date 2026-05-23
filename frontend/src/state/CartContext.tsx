@@ -22,13 +22,19 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
 
   const add = useCallback((product: Product, quantity = 1) => {
+    const requestedQuantity = Math.trunc(quantity);
+    if (product.stock <= 0 || requestedQuantity <= 0) return;
+
     setItems((current) => {
       const existing = current.find((i) => i.productId === product.id);
       if (existing) {
+        // Cap cart quantity to visible stock for UX; backend still owns final stock enforcement.
+        const nextQuantity = Math.min(
+          existing.quantity + requestedQuantity,
+          product.stock,
+        );
         return current.map((i) =>
-          i.productId === product.id
-            ? { ...i, quantity: i.quantity + quantity }
-            : i,
+          i.productId === product.id ? { ...i, quantity: nextQuantity } : i,
         );
       }
       return [
@@ -37,7 +43,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
           productId: product.id,
           name: product.name,
           price: parseFloat(product.price),
-          quantity,
+          quantity: Math.min(requestedQuantity, product.stock),
         },
       ];
     });

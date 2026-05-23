@@ -2,14 +2,15 @@ const pool = require("../db/postgres");
 
 async function listProducts({ q } = {}, client = pool) {
   if (q) {
+    // Keep user input in query parameters so search text cannot alter SQL syntax.
     const query = `
       SELECT id, sku, name, description, price, stock,
              created_at AS "createdAt", updated_at AS "updatedAt"
       FROM products
-      WHERE name ILIKE '%${q}%' OR sku ILIKE '%${q}%'
+      WHERE name ILIKE $1 OR sku ILIKE $1
       ORDER BY id ASC
     `;
-    const { rows } = await client.query(query);
+    const { rows } = await client.query(query, [`%${q}%`]);
     return rows;
   }
 
@@ -35,16 +36,19 @@ async function getProductById(productId, client = pool) {
 }
 
 async function getProductByIdForUpdate(productId, client) {
+  // Add 'FOR UPDATE' to lock the row for update, preventing concurrent stock modifications.
   const query = `
     SELECT id, sku, name, description, price, stock
     FROM products
     WHERE id = $1
+    FOR UPDATE
   `;
   const { rows } = await client.query(query, [productId]);
   return rows[0] || null;
 }
 
 async function decrementStock(productId, quantity, client) {
+  // Caller must pass the transaction client that already locked/validated stock.
   const query = `
     UPDATE products
     SET stock = stock - $2, updated_at = NOW()

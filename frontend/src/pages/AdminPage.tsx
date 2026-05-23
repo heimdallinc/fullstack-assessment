@@ -6,10 +6,27 @@ export default function AdminPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [editing, setEditing] = useState<Record<number, Partial<Product>>>({});
+  const [savingProductId, setSavingProductId] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    listOrdersAdmin().then(setOrders);
-    listProducts().then(setProducts);
+    async function loadAdminData() {
+      try {
+        const [ordersData, productsData] = await Promise.all([
+          listOrdersAdmin(),
+          listProducts(),
+        ]);
+        setOrders(ordersData);
+        setProducts(productsData);
+        setError(null);
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "Unable to load admin data",
+        );
+      }
+    }
+
+    loadAdminData();
   }, []);
 
   function onChangeField(id: number, field: keyof Product, value: string) {
@@ -21,24 +38,50 @@ export default function AdminPage() {
 
   async function save(p: Product) {
     const draft = editing[p.id] || {};
-    setProducts((current) =>
-      current.map((it) =>
-        it.id === p.id
-          ? { ...it, ...draft, price: String(draft.price ?? it.price) }
-          : it,
-      ),
-    );
-    await updateProductAdmin(p.id, {
-      price: draft.price !== undefined ? Number(draft.price) : undefined,
-      stock: draft.stock !== undefined ? Number(draft.stock) : undefined,
-      description: draft.description as string | undefined,
-      name: draft.name as string | undefined,
-    });
+    const price = draft.price !== undefined ? Number(draft.price) : undefined;
+    const stock = draft.stock !== undefined ? Number(draft.stock) : undefined;
+
+    if (price !== undefined && (!Number.isFinite(price) || price <= 0)) {
+      setError("Price must be a positive number");
+      return;
+    }
+    if (stock !== undefined && (!Number.isInteger(stock) || stock < 0)) {
+      setError("Stock must be a non-negative integer");
+      return;
+    }
+
+    setSavingProductId(p.id);
+    setError(null);
+
+    try {
+      const updated = await updateProductAdmin(p.id, {
+        price,
+        stock,
+        description: draft.description as string | undefined,
+        name: draft.name as string | undefined,
+      });
+
+      // Only update local state after the server accepts the change.
+      setProducts((current) =>
+        current.map((it) => (it.id === p.id ? updated : it)),
+      );
+      setEditing((prev) => {
+        const next = { ...prev };
+        delete next[p.id];
+        return next;
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to save product");
+    } finally {
+      setSavingProductId(null);
+    }
   }
 
   return (
     <div className="page">
       <h1>Admin</h1>
+
+      {error && <p role="alert">{error}</p>}
 
       <section>
         <h2>Orders</h2>
@@ -53,8 +96,8 @@ export default function AdminPage() {
             </tr>
           </thead>
           <tbody>
-            {orders.map((o, idx) => (
-              <tr key={idx}>
+            {orders.map((o) => (
+              <tr key={o.id}>
                 <td>{o.id}</td>
                 <td>{o.customerId}</td>
                 <td>${o.totalAmount}</td>
@@ -69,8 +112,8 @@ export default function AdminPage() {
       <section>
         <h2>Products</h2>
         <ul className="admin-products">
-          {products.map((p, idx) => (
-            <li key={idx} className="admin-product">
+          {products.map((p) => (
+            <li key={p.id} className="admin-product">
               <input
                 type="text"
                 defaultValue={p.name}
@@ -92,7 +135,12 @@ export default function AdminPage() {
                   onChangeField(p.id, "description", e.target.value)
                 }
               />
-              <button onClick={() => save(p)}>Save</button>
+              <button
+                disabled={savingProductId === p.id}
+                onClick={() => save(p)}
+              >
+                {savingProductId === p.id ? "Saving..." : "Save"}
+              </button>
             </li>
           ))}
         </ul>
