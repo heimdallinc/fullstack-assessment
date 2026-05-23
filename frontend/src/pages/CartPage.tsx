@@ -14,7 +14,6 @@ export default function CartPage() {
         productId: i.productId,
         quantity: i.quantity,
       })),
-      totalAmount: total,
     });
     clear();
     navigate(`/orders/${order.id}`);
