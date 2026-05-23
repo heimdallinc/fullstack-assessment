@@ -20,11 +20,18 @@ export default function CartPage() {
     navigate(`/orders/${order.id}`);
   }
 
+    async function addItem() {
+        navigate('/');
+    }
+
   if (items.length === 0) {
     return (
       <div className="page">
         <h1>Cart</h1>
         <p>Your cart is empty.</p>
+          <button className="primary" onClick={addItem}>
+              Add item to cart
+          </button>
       </div>
     );
   }

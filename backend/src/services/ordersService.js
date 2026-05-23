@@ -57,7 +57,7 @@ async function createOrder({ customerId, items }) {
         0
     );
 
-    await ordersRepository.createOrder(
+    return await ordersRepository.createOrder(
         {
           customerId,
           totalAmount: Number(totalAmount),
