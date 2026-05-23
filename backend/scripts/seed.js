@@ -5,8 +5,7 @@ const products = [
   {
     sku: "SKU-001",
     name: "Wireless Headphones",
-    description:
-      "Comfortable over-ear wireless headphones with 30 hour battery life.",
+    description: "Comfortable over-ear wireless headphones with 30 hour battery life.",
     price: 129.99,
     stock: 12,
   },
@@ -41,25 +40,47 @@ const products = [
 ];
 
 async function main() {
+  const isProduction = process.env.NODE_ENV === "production";
   const client = await pool.connect();
+  
   try {
     await client.query("BEGIN");
-    await client.query("DELETE FROM payment_events");
-    await client.query("DELETE FROM payments");
-    await client.query("DELETE FROM order_items");
-    await client.query("DELETE FROM orders");
-    await client.query("DELETE FROM products");
 
-    for (const p of products) {
-      await client.query(
-        `INSERT INTO products (sku, name, description, price, stock)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [p.sku, p.name, p.description, p.price, p.stock],
-      );
+    if (isProduction) {
+      // Guardrail: Production environment detected. Block destructive operations.
+      console.log("Production context detected: Destructive table clears skipped to preserve active transactions.");
+    } else {
+      // Development/Testing context: Safely clear tables sequentially to guarantee a fresh testing slate.
+      // This protects us even if schema.sql fails to define correct unique keys or indices.
+      console.log("Development context detected: Reinitializing sandbox dataset structures cleanly...");
+      await client.query("DELETE FROM payment_events");
+      await client.query("DELETE FROM payments");
+      await client.query("DELETE FROM order_items");
+      await client.query("DELETE FROM orders");
+      await client.query("DELETE FROM products");
     }
 
+    const valuePlaceholders = [];
+    const flattenedValues = [];
+
+    products.forEach((p, index) => {
+      const offset = index * 5;
+      valuePlaceholders.push(`($${offset + 1}, $${offset + 2}, $${offset + 3}, $${offset + 4}, $${offset + 5})`);
+      flattenedValues.push(p.sku, p.name, p.description, p.price, p.stock);
+    });
+
+    // Structural Fallback Guard: We avoid using an explicit ON CONFLICT clause here.
+    // If schema.sql doesn't provide a unique key constraint on SKU, ON CONFLICT will break.
+    // Instead, in dev it inserts cleanly into fresh tables; in prod it behaves as a clean batch addition.
+    const batchInsertQuery = `
+      INSERT INTO products (sku, name, description, price, stock)
+      VALUES ${valuePlaceholders.join(", ")}
+    `;
+
+    await client.query(batchInsertQuery, flattenedValues);
     await client.query("COMMIT");
-    console.log(`Seeded ${products.length} products`);
+    
+    console.log(`Successfully synced ${products.length} product entries into the target datastore.`);
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;
@@ -70,6 +91,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error("Seed failed", err);
+  console.error("Database seed execution stopped:", err);
   process.exit(1);
 });
