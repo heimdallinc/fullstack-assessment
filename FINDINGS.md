@@ -28,6 +28,14 @@ Group by Backend / Frontend / Cross-cutting.
 - Fix: Charge now locks the order row with `SELECT ... FOR UPDATE` during the status check and payment/status write. Only one request can transition a pending order to paid; later requests see the non-pending status and fail before calling the gateway. Idempotency now checks existing payment rows, uses a short-lived Redis in-progress lock for same-key races, caches successful responses, and the schema adds a partial unique index on non-null `payments.idempotency_key`.
 - Trade-offs: The current implementation calls the fake gateway while holding the DB row lock. This is simple and safe for the assessment, but in production I would prefer a `PAYMENT_PROCESSING` state or payment-attempt table so external network calls do not hold database locks.
 
+### Issue: Payment webhooks were unauthenticated and not deduplicated
+
+- Where: `backend/src/routes/paymentsRoutes.js` (`POST /payments/webhook`), `backend/src/services/ordersService.js` (`processPaymentWebhook`), `backend/src/repositories/paymentsRepository.js` (`createWebhookEvent`), and `backend/src/db/schema.sql` (`payment_events` index)
+- Why: The webhook endpoint accepted arbitrary requests and `WEBHOOK_SECRET` was configured but unused. Provider event ids were stored without a unique constraint, so retried webhooks could be inserted and processed repeatedly.
+- Impact: Any caller could forge a `payment_succeeded` event and mark an order paid. Duplicate provider retries could repeatedly execute status-update logic and create misleading event history.
+- Fix: Added shared-secret verification using `X-Webhook-Secret` and constant-time comparison, inserted webhook events with `ON CONFLICT DO NOTHING`, added a unique index on `payment_events.provider_event_id`, and made duplicate events return `{ accepted: true, duplicate: true }` without reprocessing. New success events lock the order row before status updates so webhook retries cannot race with other payment flows.
+- Trade-offs: This uses a simple shared secret for the fake provider. A production gateway should verify signed payloads over the raw request body, timestamp tolerance, and provider-specific event/payment identifiers.
+
 ## Frontend
 
 ### Issue: <title>

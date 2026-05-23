@@ -275,3 +275,80 @@ describe("ordersService.chargeOrder", () => {
     expect(paymentsRepository.createPayment).not.toHaveBeenCalled();
   });
 });
+
+describe("ordersService.processPaymentWebhook", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("deduplicates provider event retries without updating the order again", async () => {
+    paymentsRepository.createWebhookEvent.mockResolvedValue(null);
+
+    const result = await ordersService.processPaymentWebhook({
+      providerEventId: "evt_1",
+      orderId: 200,
+      eventType: "payment_succeeded",
+      payload: {},
+    });
+
+    expect(result).toEqual({ accepted: true, duplicate: true });
+    expect(ordersRepository.getOrderByIdForUpdate).not.toHaveBeenCalled();
+    expect(ordersRepository.markOrderAsPaid).not.toHaveBeenCalled();
+    expect(mockClient.query).toHaveBeenLastCalledWith("COMMIT");
+  });
+
+  it("locks and marks a pending order paid for a new success event", async () => {
+    paymentsRepository.createWebhookEvent.mockResolvedValue({
+      id: 1,
+      providerEventId: "evt_1",
+      orderId: 200,
+      eventType: "payment_succeeded",
+    });
+    ordersRepository.getOrderByIdForUpdate.mockResolvedValue({
+      id: 200,
+      status: "PENDING",
+    });
+    ordersRepository.markOrderAsPaid.mockResolvedValue({
+      id: 200,
+      status: "PAID",
+    });
+
+    const result = await ordersService.processPaymentWebhook({
+      providerEventId: "evt_1",
+      orderId: 200,
+      eventType: "payment_succeeded",
+      payload: { source: "test" },
+    });
+
+    expect(result).toEqual({ accepted: true, duplicate: false });
+    expect(paymentsRepository.createWebhookEvent).toHaveBeenCalledWith(
+      {
+        providerEventId: "evt_1",
+        orderId: 200,
+        eventType: "payment_succeeded",
+        payload: { source: "test" },
+      },
+      mockClient,
+    );
+    expect(ordersRepository.getOrderByIdForUpdate).toHaveBeenCalledWith(
+      200,
+      mockClient,
+    );
+    expect(ordersRepository.markOrderAsPaid).toHaveBeenCalledWith(
+      200,
+      mockClient,
+    );
+  });
+
+  it("rejects malformed webhook events before opening a transaction", async () => {
+    await expect(
+      ordersService.processPaymentWebhook({
+        providerEventId: "evt_1",
+        orderId: 200,
+      }),
+    ).rejects.toMatchObject({ status: 400 });
+
+    expect(mockClient.query).not.toHaveBeenCalled();
+    expect(paymentsRepository.createWebhookEvent).not.toHaveBeenCalled();
+  });
+});

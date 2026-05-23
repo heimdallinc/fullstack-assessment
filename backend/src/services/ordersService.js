@@ -205,18 +205,48 @@ async function processPaymentWebhook({
   eventType,
   payload,
 }) {
-  await paymentsRepository.createWebhookEvent({
-    providerEventId,
-    orderId,
-    eventType,
-    payload,
-  });
-
-  if (eventType === "payment_succeeded") {
-    await ordersRepository.markOrderAsPaid(orderId);
+  if (!providerEventId || !orderId || !eventType) {
+    const error = new Error(
+      "providerEventId, orderId, and eventType are required",
+    );
+    error.status = 400;
+    throw error;
   }
 
-  return { accepted: true };
+  return withTransaction(async (client) => {
+    const event = await paymentsRepository.createWebhookEvent(
+      {
+        providerEventId,
+        orderId,
+        eventType,
+        payload,
+      },
+      client,
+    );
+
+    if (!event) {
+      return { accepted: true, duplicate: true };
+    }
+
+    if (eventType === "payment_succeeded") {
+      // Lock status updates so webhook retries cannot race with manual payment flows.
+      const order = await ordersRepository.getOrderByIdForUpdate(
+        orderId,
+        client,
+      );
+      if (!order) {
+        const error = new Error("Order not found");
+        error.status = 404;
+        throw error;
+      }
+
+      if (order.status === "PENDING") {
+        await ordersRepository.markOrderAsPaid(orderId, client);
+      }
+    }
+
+    return { accepted: true, duplicate: false };
+  });
 }
 
 async function getOrderById(orderId) {
