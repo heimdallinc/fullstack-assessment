@@ -60,10 +60,11 @@ async function getOrderByIdForUpdate(orderId, client) {
 }
 
 async function markOrderAsPaid(orderId, client = pool) {
+  // FIX: Only mark as PAID if currently PENDING — prevents double-paid from webhooks
   const query = `
     UPDATE orders
     SET status = 'PAID', updated_at = NOW()
-    WHERE id = $1
+    WHERE id = $1 AND status = 'PENDING'
     RETURNING id, customer_id AS "customerId", total_amount AS "totalAmount",
               status, created_at AS "createdAt", updated_at AS "updatedAt"
   `;

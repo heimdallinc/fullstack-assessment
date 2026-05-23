@@ -2,14 +2,15 @@ const pool = require("../db/postgres");
 
 async function listProducts({ q } = {}, client = pool) {
   if (q) {
+    // FIX: Use parameterized query to prevent SQL injection
     const query = `
       SELECT id, sku, name, description, price, stock,
              created_at AS "createdAt", updated_at AS "updatedAt"
       FROM products
-      WHERE name ILIKE '%${q}%' OR sku ILIKE '%${q}%'
+      WHERE name ILIKE '%' || $1 || '%' OR sku ILIKE '%' || $1 || '%'
       ORDER BY id ASC
     `;
-    const { rows } = await client.query(query);
+    const { rows } = await client.query(query, [q]);
     return rows;
   }
 
@@ -45,10 +46,11 @@ async function getProductByIdForUpdate(productId, client) {
 }
 
 async function decrementStock(productId, quantity, client) {
+  // FIX: Add WHERE stock >= $2 to prevent negative stock at DB level
   const query = `
     UPDATE products
     SET stock = stock - $2, updated_at = NOW()
-    WHERE id = $1
+    WHERE id = $1 AND stock >= $2
     RETURNING id, stock
   `;
   const { rows } = await client.query(query, [productId, quantity]);
