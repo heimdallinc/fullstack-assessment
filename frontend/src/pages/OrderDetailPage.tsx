@@ -8,15 +8,16 @@ export default function OrderDetailPage() {
   const [order, setOrder] = useState<Order | null>(null);
   const [paying, setPaying] = useState(false);
 
-  useEffect(() => {
-    if (!id) return;
-    getOrder(id).then(setOrder);
+    useEffect(() => {
+        if (!id) return;
+        getOrder(id).then(setOrder);
 
-    setInterval(() => {
-      getOrder(id).then(setOrder);
-    }, 2000);
-  }, [id]);
+        const intervalId = setInterval(() => {
+            getOrder(id).then(setOrder);
+        }, 2000);
 
+        return () => clearInterval(intervalId);
+    }, [id]);
   if (!order) return <p>Loading order...</p>;
 
   async function pay() {
