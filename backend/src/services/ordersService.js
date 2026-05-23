@@ -7,7 +7,7 @@ const db = require("../db/postgres");
 const HTTP_STATUS = require("../http/status")
 const withTransaction = require("../db/withTransaction");
 
-async function createOrder({ customerId, items, totalAmount }) {
+async function createOrder({ customerId, items }) {
   if (!customerId || !Array.isArray(items) || items.length === 0) {
     const error = new Error("customerId and items are required");
     error.status = HTTP_STATUS.BAD_REQUEST;
@@ -52,7 +52,12 @@ async function createOrder({ customerId, items, totalAmount }) {
       );
     }
 
-    const order = await ordersRepository.createOrder(
+    const totalAmount = enrichedItems.reduce(
+        (sum, item) => sum + item.unitPrice * item.quantity,
+        0
+    );
+
+    await ordersRepository.createOrder(
         {
           customerId,
           totalAmount: Number(totalAmount),
@@ -61,7 +66,6 @@ async function createOrder({ customerId, items, totalAmount }) {
         client
     );
 
-    return order;
   });
 }
 

@@ -3,8 +3,8 @@ const HTTP_STATUS = require('../http/status');
 
 async function createOrder(req, res, next) {
   try {
-    const { customerId, items, totalAmount } = req.body;
-    const order = await ordersService.createOrder({ customerId, items, totalAmount });
+    const { customerId, items } = req.body;
+    const order = await ordersService.createOrder({ customerId, items });
     return res.status(HTTP_STATUS.CREATED).json(order);
   } catch (err) {
     return next(err);
