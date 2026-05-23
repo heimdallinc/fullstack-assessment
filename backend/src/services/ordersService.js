@@ -4,11 +4,12 @@ const paymentsRepository = require("../repositories/paymentsRepository");
 const paymentGateway = require("./paymentGateway");
 const redis = require("../db/redis");
 const db = require("../db/postgres");
+const HTTP_STATUS = require("../http/status")
 
 async function createOrder({ customerId, items, totalAmount }) {
   if (!customerId || !Array.isArray(items) || items.length === 0) {
     const error = new Error("customerId and items are required");
-    error.status = 400;
+    error.status = HTTP_STATUS.BAD_REQUEST;
     throw error;
   }
 
@@ -17,12 +18,13 @@ async function createOrder({ customerId, items, totalAmount }) {
     const product = await productsRepository.getProductById(item.productId);
     if (!product) {
       const error = new Error(`Product ${item.productId} not found`);
-      error.status = 404;
+      error.status = HTTP_STATUS.NOT_FOUND;
       throw error;
     }
     if (product.stock < item.quantity) {
       const error = new Error(`Insufficient stock for ${product.name}`);
-      error.status = 409;
+      //This is unprocessed entity not a conflict
+      error.status = HTTP_STATUS.UNPROCESSABLE_ENTITY;
       throw error;
     }
     enrichedItems.push({
@@ -40,13 +42,12 @@ async function createOrder({ customerId, items, totalAmount }) {
     );
   }
 
-  const order = await ordersRepository.createOrder({
+  //Local variable order is redundant
+   return await ordersRepository.createOrder({
     customerId,
     totalAmount: Number(totalAmount),
     items: enrichedItems,
   });
-
-  return order;
 }
 
 async function chargeOrder({ orderId, idempotencyKey }) {
