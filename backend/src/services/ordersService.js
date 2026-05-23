@@ -20,48 +20,90 @@ async function withTransaction(callback) {
   }
 }
 
-async function createOrder({ customerId, items, totalAmount }) {
+async function createOrder({ customerId, items }) {
   if (!customerId || !Array.isArray(items) || items.length === 0) {
     const error = new Error("customerId and items are required");
     error.status = 400;
     throw error;
   }
 
-  const enrichedItems = [];
+  // Normalize the cart first so duplicate product rows are validated/reserved once.
+  const quantitiesByProductId = new Map();
   for (const item of items) {
-    const product = await productsRepository.getProductById(item.productId);
-    if (!product) {
-      const error = new Error(`Product ${item.productId} not found`);
-      error.status = 404;
-      throw error;
-    }
-    if (product.stock < item.quantity) {
-      const error = new Error(`Insufficient stock for ${product.name}`);
-      error.status = 409;
-      throw error;
-    }
-    enrichedItems.push({
-      productId: product.id,
-      quantity: item.quantity,
-      unitPrice: Number(product.price),
-    });
-  }
+    const productId = Number(item.productId);
+    const quantity = Number(item.quantity);
 
-  for (const item of enrichedItems) {
-    await productsRepository.decrementStock(
-      item.productId,
-      item.quantity,
-      db,
+    if (!Number.isInteger(productId) || productId <= 0) {
+      const error = new Error("Each item must include a valid productId");
+      error.status = 400;
+      throw error;
+    }
+
+    if (!Number.isInteger(quantity) || quantity <= 0) {
+      const error = new Error("Each item quantity must be a positive integer");
+      error.status = 400;
+      throw error;
+    }
+
+    quantitiesByProductId.set(
+      productId,
+      (quantitiesByProductId.get(productId) || 0) + quantity,
     );
   }
 
-  const order = await ordersRepository.createOrder({
-    customerId,
-    totalAmount: Number(totalAmount),
-    items: enrichedItems,
-  });
+  return withTransaction(async (client) => {
+    const enrichedItems = [];
 
-  return order;
+    // Lock products in a deterministic order to prevent oversells and reduce deadlock risk.
+    for (const [productId, quantity] of [
+      ...quantitiesByProductId.entries(),
+    ].sort(([a], [b]) => a - b)) {
+      const product = await productsRepository.getProductByIdForUpdate(
+        productId,
+        client,
+      );
+      if (!product) {
+        const error = new Error(`Product ${productId} not found`);
+        error.status = 404;
+        throw error;
+      }
+      if (product.stock < quantity) {
+        const error = new Error(`Insufficient stock for ${product.name}`);
+        error.status = 409;
+        throw error;
+      }
+
+      enrichedItems.push({
+        productId: product.id,
+        quantity,
+        unitPrice: Number(product.price),
+      });
+    }
+
+    // Stock updates and order inserts share the same transaction for all-or-nothing checkout.
+    for (const item of enrichedItems) {
+      await productsRepository.decrementStock(
+        item.productId,
+        item.quantity,
+        client,
+      );
+    }
+
+    // Never trust client-submitted totals; derive the order total from locked product prices.
+    const totalAmount = enrichedItems.reduce(
+      (sum, item) => sum + item.unitPrice * item.quantity,
+      0,
+    );
+
+    return ordersRepository.createOrder(
+      {
+        customerId,
+        totalAmount: Number(totalAmount.toFixed(2)),
+        items: enrichedItems,
+      },
+      client,
+    );
+  });
 }
 
 async function chargeOrder({ orderId, idempotencyKey }) {
