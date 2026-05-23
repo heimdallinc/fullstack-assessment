@@ -86,6 +86,14 @@ Group by Backend / Frontend / Cross-cutting.
 - Fix: Clamped product-detail quantities to positive integers within visible stock, disabled Add/Buy for invalid or out-of-stock states, guarded Buy/Checkout against re-entry, surfaced checkout/buy errors with `role="alert"`, capped cart quantity to visible stock, and replaced cart list index keys with stable product ids.
 - Trade-offs: Frontend stock is still a snapshot and can become stale before checkout. The backend remains the source of truth and may still reject checkout if another customer buys the stock first.
 
+### Issue: Admin product edits used weak validation and optimistic updates without rollback
+
+- Where: `backend/src/routes/adminRoutes.js` (admin product create/update validation) and `frontend/src/pages/AdminPage.tsx` (`save`, initial loading, list keys)
+- Why: Admin create/update routes passed raw request values to the repository and relied mostly on database constraints for failures. The frontend updated local product state before the API call succeeded, did not roll back on failure, and did not show load/save errors.
+- Impact: Invalid admin input produced inconsistent or low-quality errors, failed saves could still appear successful in the UI, duplicate clicks could submit multiple writes, and index keys could cause stale row rendering.
+- Fix: Added API-boundary validation for positive prices, non-negative integer stock, and non-empty strings; added client-side validation for price/stock; changed saves to update local state only after the server accepts the write; added saving/error state; disabled the active Save button while saving; and switched admin table/list keys to stable ids.
+- Trade-offs: Validation remains hand-written and basic. A production app should use a shared schema/validation library, stronger field length constraints, and a proper form state library for larger admin forms.
+
 ## Cross-cutting
 
 ### Issue: <title>

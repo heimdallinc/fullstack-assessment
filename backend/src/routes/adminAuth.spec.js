@@ -55,6 +55,16 @@ describe("admin authorization", () => {
     });
   });
 
+  it("rejects invalid admin product update values", async () => {
+    const res = await request(app)
+      .patch("/admin/products/1")
+      .set("Authorization", "Bearer test-admin-token")
+      .send({ price: -1, stock: 1.5 });
+
+    expect(res.status).toBe(400);
+    expect(productsRepository.updateProduct).not.toHaveBeenCalled();
+  });
+
   it("protects admin order listing", async () => {
     const res = await request(app).get("/orders");
 
