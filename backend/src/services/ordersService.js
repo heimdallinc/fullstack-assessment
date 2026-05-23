@@ -61,13 +61,13 @@ async function chargeOrder({ orderId, idempotencyKey }) {
   const order = await ordersRepository.getOrderById(orderId);
   if (!order) {
     const error = new Error("Order not found");
-    error.status = 404;
+    error.status = HTTP_STATUS.NOT_FOUND;
     throw error;
   }
 
   if (order.status !== "PENDING") {
     const error = new Error("Only pending orders can be charged");
-    error.status = 409;
+    error.status = HTTP_STATUS.CONFLICT;
     throw error;
   }
 
@@ -122,7 +122,7 @@ async function getOrderById(orderId) {
   const order = await ordersRepository.getOrderWithDetails(orderId);
   if (!order) {
     const error = new Error("Order not found");
-    error.status = 404;
+    error.status = HTTP_STATUS.NOT_FOUND;
     throw error;
   }
   return order;
