@@ -36,6 +36,14 @@ Group by Backend / Frontend / Cross-cutting.
 - Fix: Added shared-secret verification using `X-Webhook-Secret` and constant-time comparison, inserted webhook events with `ON CONFLICT DO NOTHING`, added a unique index on `payment_events.provider_event_id`, and made duplicate events return `{ accepted: true, duplicate: true }` without reprocessing. New success events lock the order row before status updates so webhook retries cannot race with other payment flows.
 - Trade-offs: This uses a simple shared secret for the fake provider. A production gateway should verify signed payloads over the raw request body, timestamp tolerance, and provider-specific event/payment identifiers.
 
+### Issue: Admin endpoints and order listing were publicly accessible
+
+- Where: `backend/src/routes/adminRoutes.js` (`POST/PATCH /admin/products`), `backend/src/routes/ordersRoutes.js` (`GET /orders`), `backend/src/middleware/auth.js`, and `frontend/src/api.ts` (`listOrdersAdmin`, `updateProductAdmin`)
+- Why: `ADMIN_TOKEN` existed in backend config and the frontend sent a bearer token for product updates, but the backend never verified it. The admin order listing endpoint was mounted on `/orders` without any authorization check.
+- Impact: Any unauthenticated caller could create/update products and view all orders/customer ids. This breaks authorization boundaries and exposes admin/customer data.
+- Fix: Added `requireAdmin` middleware that validates `Authorization: Bearer <ADMIN_TOKEN>` using timing-safe comparison, applied it to all admin product routes and `GET /orders`, and updated the frontend admin order listing call to send the same bearer token as product updates.
+- Trade-offs: This is still a simple shared-token admin model suitable for the assessment. `VITE_ADMIN_TOKEN` remains visible in browser bundles if used, so production should replace this with real user authentication, server-side sessions or short-lived tokens, and role-based access control.
+
 ## Frontend
 
 ### Issue: <title>

@@ -2,16 +2,13 @@ import type { Order, Product } from "./types";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:3000";
 
-async function request<T>(
-  path: string,
-  init: RequestInit = {},
-): Promise<T> {
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`${API_URL}${path}`, {
+    ...init,
     headers: {
       "Content-Type": "application/json",
       ...(init.headers || {}),
     },
-    ...init,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -52,17 +49,27 @@ export function chargeOrder(orderId: number): Promise<{ order: Order }> {
 }
 
 export function listOrdersAdmin(): Promise<Order[]> {
-  return request<Order[]>(`/orders`);
+  const token = getAdminToken();
+  return request<Order[]>(`/orders`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+}
+
+function getAdminToken() {
+  return (
+    localStorage.getItem("admin_token") ??
+    import.meta.env.VITE_ADMIN_TOKEN ??
+    ""
+  );
 }
 
 export function updateProductAdmin(
   id: number,
   body: { price?: number; stock?: number; description?: string; name?: string },
 ): Promise<Product> {
-  const token =
-    localStorage.getItem("admin_token") ??
-    import.meta.env.VITE_ADMIN_TOKEN ??
-    "";
+  const token = getAdminToken();
   return request<Product>(`/admin/products/${id}`, {
     method: "PATCH",
     headers: {
