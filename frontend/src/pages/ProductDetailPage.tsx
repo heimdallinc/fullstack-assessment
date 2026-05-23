@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import DOMPurify from "dompurify";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { createOrder, getProduct } from "../api";
 import { useCart } from "../state/CartContext";
@@ -18,6 +19,13 @@ export default function ProductDetailPage() {
       .catch((err) => console.error(err));
   }, [id]);
 
+  const sanitizedDescription = useMemo(() => {
+    if (!product) return "";
+
+    // Product descriptions can contain limited rich HTML, but must be sanitized before rendering.
+    return DOMPurify.sanitize(product.description);
+  }, [product]);
+
   if (!product) return <p>Loading...</p>;
 
   async function buyNow() {
@@ -36,7 +44,7 @@ export default function ProductDetailPage() {
       <p className="sku">{product.sku}</p>
       <div
         className="description"
-        dangerouslySetInnerHTML={{ __html: product.description }}
+        dangerouslySetInnerHTML={{ __html: sanitizedDescription }}
       />
       <p className="price">${product.price}</p>
       <p className="stock">

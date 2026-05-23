@@ -44,15 +44,23 @@ Group by Backend / Frontend / Cross-cutting.
 - Fix: Added `requireAdmin` middleware that validates `Authorization: Bearer <ADMIN_TOKEN>` using timing-safe comparison, applied it to all admin product routes and `GET /orders`, and updated the frontend admin order listing call to send the same bearer token as product updates.
 - Trade-offs: This is still a simple shared-token admin model suitable for the assessment. `VITE_ADMIN_TOKEN` remains visible in browser bundles if used, so production should replace this with real user authentication, server-side sessions or short-lived tokens, and role-based access control.
 
+### Issue: Product search was vulnerable to SQL injection
+
+- Where: `backend/src/repositories/productsRepository.js` (`listProducts` search branch)
+- Why: The `q` search parameter was interpolated directly into an SQL string inside an `ILIKE '%${q}%'` clause.
+- Impact: A crafted search string could alter the SQL query, potentially exposing unintended rows, breaking queries, or enabling broader SQL injection impact depending on database permissions.
+- Fix: Replaced string interpolation with a parameterized query using `$1` and passed the wildcard search value as a query parameter. Added a repository test proving malicious search text stays out of the SQL string.
+- Trade-offs: Wildcard characters in the search text (`%`, `_`) are still treated as SQL pattern wildcards. That is acceptable for broad search, but exact literal search would require escaping those characters.
+
 ## Frontend
 
-### Issue: <title>
+### Issue: Product descriptions were rendered as unsanitized raw HTML
 
-- Where:
-- Why:
-- Impact:
-- Fix:
-- Trade-offs:
+- Where: `frontend/src/pages/ProductDetailPage.tsx` (`dangerouslySetInnerHTML` for `product.description`)
+- Why: Product descriptions came from backend/admin-managed content but were inserted into the DOM as HTML without sanitization.
+- Impact: A malicious product description could execute JavaScript in a shopper/admin browser, enabling stored XSS, token theft from `localStorage`, UI tampering, or forged API calls.
+- Fix: Added DOMPurify and sanitize product descriptions before passing them to `dangerouslySetInnerHTML`. This preserves limited rich HTML formatting while stripping dangerous markup/attributes.
+- Trade-offs: Client-side sanitization is a practical improvement for this app, but production systems should also validate/sanitize content server-side and define an explicit allowlist for supported formatting.
 
 ## Cross-cutting
 
