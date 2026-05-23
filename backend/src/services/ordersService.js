@@ -107,51 +107,96 @@ async function createOrder({ customerId, items }) {
 }
 
 async function chargeOrder({ orderId, idempotencyKey }) {
-  if (idempotencyKey) {
-    const cached = await redis.get(`idem:${idempotencyKey}`);
+  const cacheKey = idempotencyKey ? `idem:${idempotencyKey}` : null;
+  const lockKey = idempotencyKey ? `idem:${idempotencyKey}:lock` : null;
+  let lockAcquired = false;
+
+  if (cacheKey) {
+    const cached = await redis.get(cacheKey);
     if (cached) {
       return JSON.parse(cached);
     }
+
+    const existingPayment =
+      await paymentsRepository.findPaymentByIdempotencyKey(idempotencyKey);
+    if (existingPayment) {
+      if (Number(existingPayment.orderId) !== Number(orderId)) {
+        const error = new Error(
+          "Idempotency key was already used for another order",
+        );
+        error.status = 409;
+        throw error;
+      }
+
+      const existingOrder = await ordersRepository.getOrderById(orderId);
+      return { order: existingOrder, payment: existingPayment };
+    }
+
+    // A short-lived Redis lock closes the race where two identical keys miss cache together.
+    const lockResult = await redis.set(lockKey, "1", "NX", "EX", 60);
+    if (lockResult !== "OK") {
+      const error = new Error(
+        "Payment request with this idempotency key is already in progress",
+      );
+      error.status = 409;
+      throw error;
+    }
+    lockAcquired = true;
   }
 
-  const order = await ordersRepository.getOrderById(orderId);
-  if (!order) {
-    const error = new Error("Order not found");
-    error.status = 404;
-    throw error;
+  try {
+    const result = await withTransaction(async (client) => {
+      // Lock the order while checking status so only one charge can transition it to PAID.
+      const order = await ordersRepository.getOrderByIdForUpdate(
+        orderId,
+        client,
+      );
+      if (!order) {
+        const error = new Error("Order not found");
+        error.status = 404;
+        throw error;
+      }
+
+      if (order.status !== "PENDING") {
+        const error = new Error("Only pending orders can be charged");
+        error.status = 409;
+        throw error;
+      }
+
+      const gatewayResponse = await paymentGateway.charge({
+        orderId: order.id,
+        amount: order.totalAmount,
+      });
+
+      const payment = await paymentsRepository.createPayment(
+        {
+          orderId: order.id,
+          amount: gatewayResponse.chargedAmount,
+          providerTxnId: gatewayResponse.providerTxnId,
+          status: "SUCCESS",
+          idempotencyKey,
+        },
+        client,
+      );
+
+      const updatedOrder = await ordersRepository.markOrderAsPaid(
+        order.id,
+        client,
+      );
+
+      return { order: updatedOrder, payment };
+    });
+
+    if (cacheKey) {
+      await redis.set(cacheKey, JSON.stringify(result), "EX", 3600);
+    }
+
+    return result;
+  } finally {
+    if (lockAcquired) {
+      await redis.del(lockKey);
+    }
   }
-
-  if (order.status !== "PENDING") {
-    const error = new Error("Only pending orders can be charged");
-    error.status = 409;
-    throw error;
-  }
-
-  const gatewayResponse = await paymentGateway.charge({
-    orderId: order.id,
-    amount: order.totalAmount,
-  });
-
-  const payment = await paymentsRepository.createPayment({
-    orderId: order.id,
-    amount: gatewayResponse.chargedAmount,
-    providerTxnId: gatewayResponse.providerTxnId,
-    status: "SUCCESS",
-    idempotencyKey,
-  });
-
-  const updatedOrder = await ordersRepository.markOrderAsPaid(order.id);
-
-  if (idempotencyKey) {
-    await redis.set(
-      `idem:${idempotencyKey}`,
-      JSON.stringify({ order: updatedOrder, payment }),
-      "EX",
-      3600,
-    );
-  }
-
-  return { order: updatedOrder, payment };
 }
 
 async function processPaymentWebhook({

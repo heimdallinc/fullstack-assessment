@@ -36,6 +36,10 @@ CREATE TABLE IF NOT EXISTS payments (
   idempotency_key TEXT
 );
 
+CREATE UNIQUE INDEX IF NOT EXISTS payments_idempotency_key_unique
+  ON payments (idempotency_key)
+  WHERE idempotency_key IS NOT NULL;
+
 CREATE TABLE IF NOT EXISTS payment_events (
   id BIGSERIAL PRIMARY KEY,
   provider_event_id TEXT NOT NULL,

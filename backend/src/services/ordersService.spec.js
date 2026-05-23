@@ -1,6 +1,7 @@
 jest.mock("../repositories/ordersRepository", () => ({
   createOrder: jest.fn(),
   getOrderById: jest.fn(),
+  getOrderByIdForUpdate: jest.fn(),
   markOrderAsPaid: jest.fn(),
   getOrderWithDetails: jest.fn(),
   listOrders: jest.fn(),
@@ -25,6 +26,7 @@ jest.mock("../services/paymentGateway", () => ({
 jest.mock("../db/redis", () => ({
   get: jest.fn(),
   set: jest.fn(),
+  del: jest.fn(),
 }));
 
 const mockClient = {
@@ -37,7 +39,10 @@ jest.mock("../db/postgres", () => ({
 }));
 
 const ordersRepository = require("../repositories/ordersRepository");
+const paymentsRepository = require("../repositories/paymentsRepository");
 const productsRepository = require("../repositories/productsRepository");
+const paymentGateway = require("../services/paymentGateway");
+const redis = require("../db/redis");
 const ordersService = require("./ordersService");
 
 describe("ordersService.createOrder", () => {
@@ -167,5 +172,106 @@ describe("ordersService.createOrder", () => {
 
     expect(mockClient.query).not.toHaveBeenCalled();
     expect(productsRepository.getProductByIdForUpdate).not.toHaveBeenCalled();
+  });
+});
+
+describe("ordersService.chargeOrder", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("locks the order while charging and writes payment/status in one transaction", async () => {
+    ordersRepository.getOrderByIdForUpdate.mockResolvedValue({
+      id: 200,
+      totalAmount: "199.00",
+      status: "PENDING",
+    });
+    paymentGateway.charge.mockResolvedValue({
+      providerTxnId: "txn_200",
+      chargedAmount: "199.00",
+    });
+    paymentsRepository.createPayment.mockResolvedValue({
+      id: 300,
+      orderId: 200,
+      amount: "199.00",
+      providerTxnId: "txn_200",
+      status: "SUCCESS",
+    });
+    ordersRepository.markOrderAsPaid.mockResolvedValue({
+      id: 200,
+      totalAmount: "199.00",
+      status: "PAID",
+    });
+
+    const result = await ordersService.chargeOrder({ orderId: 200 });
+
+    expect(result.order.status).toBe("PAID");
+    expect(mockClient.query).toHaveBeenNthCalledWith(1, "BEGIN");
+    expect(ordersRepository.getOrderByIdForUpdate).toHaveBeenCalledWith(
+      200,
+      mockClient,
+    );
+    expect(paymentsRepository.createPayment).toHaveBeenCalledWith(
+      {
+        orderId: 200,
+        amount: "199.00",
+        providerTxnId: "txn_200",
+        status: "SUCCESS",
+        idempotencyKey: undefined,
+      },
+      mockClient,
+    );
+    expect(ordersRepository.markOrderAsPaid).toHaveBeenCalledWith(
+      200,
+      mockClient,
+    );
+    expect(mockClient.query).toHaveBeenLastCalledWith("COMMIT");
+  });
+
+  it("returns a cached idempotent payment response without charging again", async () => {
+    const cached = {
+      order: { id: 200, status: "PAID" },
+      payment: { id: 300, orderId: 200 },
+    };
+    redis.get.mockResolvedValue(JSON.stringify(cached));
+
+    const result = await ordersService.chargeOrder({
+      orderId: 200,
+      idempotencyKey: "idem-1",
+    });
+
+    expect(result).toEqual(cached);
+    expect(paymentGateway.charge).not.toHaveBeenCalled();
+    expect(ordersRepository.getOrderByIdForUpdate).not.toHaveBeenCalled();
+  });
+
+  it("rejects concurrent requests using the same idempotency key", async () => {
+    redis.get.mockResolvedValue(null);
+    paymentsRepository.findPaymentByIdempotencyKey.mockResolvedValue(null);
+    redis.set.mockResolvedValue(null);
+
+    await expect(
+      ordersService.chargeOrder({ orderId: 200, idempotencyKey: "idem-1" }),
+    ).rejects.toMatchObject({ status: 409 });
+
+    expect(paymentGateway.charge).not.toHaveBeenCalled();
+    expect(ordersRepository.getOrderByIdForUpdate).not.toHaveBeenCalled();
+  });
+
+  it("rolls back and does not charge when the order is no longer pending", async () => {
+    ordersRepository.getOrderByIdForUpdate.mockResolvedValue({
+      id: 200,
+      totalAmount: "199.00",
+      status: "PAID",
+    });
+
+    await expect(
+      ordersService.chargeOrder({ orderId: 200 }),
+    ).rejects.toMatchObject({ status: 409 });
+
+    expect(mockClient.query).toHaveBeenNthCalledWith(1, "BEGIN");
+    expect(mockClient.query).toHaveBeenLastCalledWith("ROLLBACK");
+    expect(paymentGateway.charge).not.toHaveBeenCalled();
+    expect(paymentsRepository.createPayment).not.toHaveBeenCalled();
   });
 });

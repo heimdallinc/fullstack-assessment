@@ -20,6 +20,14 @@ Group by Backend / Frontend / Cross-cutting.
 - Fix: Wrapped order creation in a database transaction, locked product rows with `SELECT ... FOR UPDATE`, sorted product locks by product id to reduce deadlock risk, validated positive integer product ids/quantities, aggregated duplicate product ids, decremented stock using the transaction client, and computed `totalAmount` on the server from locked product prices.
 - Trade-offs: Monetary arithmetic is still represented as JavaScript numbers at the service boundary before being stored as `NUMERIC(12, 2)`. A more robust production approach would use integer cents or a decimal library throughout application code.
 
+### Issue: Payment charging could double-charge pending orders
+
+- Where: `backend/src/services/ordersService.js` (`chargeOrder`), `backend/src/repositories/ordersRepository.js` (`getOrderByIdForUpdate`), and `backend/src/db/schema.sql` (`payments` idempotency index)
+- Why: The charge flow read an order, checked `PENDING`, called the gateway, inserted a payment, and marked the order paid without locking the order row. Concurrent requests could both see `PENDING` and both charge. Idempotency used Redis cache only, so simultaneous requests with the same key could both miss cache before either stored a result.
+- Impact: Customers could be charged more than once for the same order. Retry behavior was unsafe because idempotency was not durable and was race-prone.
+- Fix: Charge now locks the order row with `SELECT ... FOR UPDATE` during the status check and payment/status write. Only one request can transition a pending order to paid; later requests see the non-pending status and fail before calling the gateway. Idempotency now checks existing payment rows, uses a short-lived Redis in-progress lock for same-key races, caches successful responses, and the schema adds a partial unique index on non-null `payments.idempotency_key`.
+- Trade-offs: The current implementation calls the fake gateway while holding the DB row lock. This is simple and safe for the assessment, but in production I would prefer a `PAYMENT_PROCESSING` state or payment-attempt table so external network calls do not hold database locks.
+
 ## Frontend
 
 ### Issue: <title>
