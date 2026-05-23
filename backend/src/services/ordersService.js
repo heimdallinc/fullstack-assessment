@@ -5,6 +5,7 @@ const paymentGateway = require("./paymentGateway");
 const redis = require("../db/redis");
 const db = require("../db/postgres");
 const HTTP_STATUS = require("../http/status")
+const withTransaction = require("../db/withTransaction");
 
 async function createOrder({ customerId, items, totalAmount }) {
   if (!customerId || !Array.isArray(items) || items.length === 0) {
@@ -58,46 +59,48 @@ async function chargeOrder({ orderId, idempotencyKey }) {
     }
   }
 
-  const order = await ordersRepository.getOrderById(orderId);
-  if (!order) {
-    const error = new Error("Order not found");
-    error.status = HTTP_STATUS.NOT_FOUND;
-    throw error;
-  }
+  const result = await withTransaction(async (client) => {
+    const order = await ordersRepository.getOrderByIdForUpdate(orderId, client);
+    if (!order) {
+      const error = new Error("Order not found");
+      error.status = HTTP_STATUS.NOT_FOUND;
+      throw error;
+    }
 
-  if (order.status !== "PENDING") {
-    const error = new Error("Only pending orders can be charged");
-    error.status = HTTP_STATUS.CONFLICT;
-    throw error;
-  }
+    if (order.status !== "PENDING") {
+      const error = new Error("Only pending orders can be charged");
+      error.status = HTTP_STATUS.CONFLICT;
+      throw error;
+    }
 
-  const gatewayResponse = await paymentGateway.charge({
-    orderId: order.id,
-    amount: order.totalAmount,
+    const gatewayResponse = await paymentGateway.charge({
+      orderId: order.id,
+      amount: order.totalAmount,
+    });
+
+    const payment = await paymentsRepository.createPayment({
+      orderId: order.id,
+      amount: gatewayResponse.chargedAmount,
+      providerTxnId: gatewayResponse.providerTxnId,
+      status: "SUCCESS",
+      idempotencyKey,
+    }, client);
+
+    const updatedOrder = await ordersRepository.markOrderAsPaid(order.id, client);
+    return { order: updatedOrder, payment };
   });
-
-  const payment = await paymentsRepository.createPayment({
-    orderId: order.id,
-    amount: gatewayResponse.chargedAmount,
-    providerTxnId: gatewayResponse.providerTxnId,
-    status: "SUCCESS",
-    idempotencyKey,
-  });
-
-  const updatedOrder = await ordersRepository.markOrderAsPaid(order.id);
 
   if (idempotencyKey) {
     await redis.set(
-      `idem:${idempotencyKey}`,
-      JSON.stringify({ order: updatedOrder, payment }),
-      "EX",
-      3600,
+        `idem:${idempotencyKey}`,
+        JSON.stringify(result),
+        "EX",
+        3600,
     );
   }
 
-  return { order: updatedOrder, payment };
+  return result;
 }
-
 async function processPaymentWebhook({
   providerEventId,
   orderId,
