@@ -7,7 +7,7 @@ const adminRoutes = require('./admin.routes');
 const router = express.Router();
 
 router.get('/', (req, res) => {
-  return res.send('Welcome to band drive assesment api endpoit');
+  return res.send('Welcome to band drive assessment api endpoint');
 });
 
 router.get('/health', (req, res) => {
