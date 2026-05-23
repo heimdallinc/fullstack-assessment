@@ -6,6 +6,10 @@ const adminRoutes = require('./admin.routes');
 
 const router = express.Router();
 
+router.get('/', (req, res) => {
+  return res.send('Welcome to band drive assesment api endpoit');
+});
+
 router.get('/health', (req, res) => {
   return res.json({ status: 'ok' });
 });
