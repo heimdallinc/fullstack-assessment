@@ -6,7 +6,8 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: assessment_db
     ports:
-      - "5432:5432"
+      #Changed the port to 5433 to avoid conflicts with the default PostgreSQL port
+      - "5433:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
 
