@@ -96,10 +96,10 @@ Group by Backend / Frontend / Cross-cutting.
 
 ## Cross-cutting
 
-### Issue: <title>
+### Issue: CORS remains permissive by decision
 
-- Where:
-- Why:
-- Impact:
-- Fix:
-- Trade-offs:
+- Where: `backend/src/app.js` (`cors({ origin: "*", credentials: true })`)
+- Why: The API still uses wildcard CORS while also setting `credentials: true`. This was identified during review, but the project owner asked to leave the behavior unchanged for now.
+- Impact: A permissive CORS policy is not a substitute for auth and can be confusing/unsafe if credentialed browser requests are introduced. Browsers also do not treat wildcard origins and credentials as a secure production pairing.
+- Fix: Not changed by request. The recommended production fix would be to read `FRONTEND_ORIGIN`, allow only known origins, and keep credentials enabled only when actually needed.
+- Trade-offs: Leaving this unchanged preserves current local/dev behavior and avoids introducing environment-specific setup friction, but it should be revisited before production deployment.
