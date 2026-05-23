@@ -78,6 +78,14 @@ Group by Backend / Frontend / Cross-cutting.
 - Fix: Debounced the search input, moved product loading into a `useEffect` keyed by the debounced query, added `AbortController` cancellation so stale in-flight searches are aborted, surfaced errors with `role="alert"`, and switched product cards to stable `product.id` keys.
 - Trade-offs: The debounce delay is fixed at 300ms. A production UI might tune this based on analytics, add a minimum query length, or use server-side ranking/pagination for larger catalogs.
 
+### Issue: Cart and checkout accepted invalid actions and silently failed
+
+- Where: `frontend/src/pages/ProductDetailPage.tsx` (quantity/add/buy actions), `frontend/src/state/CartContext.tsx` (`add`), and `frontend/src/pages/CartPage.tsx` (`checkout`)
+- Why: Quantity input accepted invalid or excessive values, Add/Buy stayed enabled for unavailable products, cart additions could exceed visible stock, checkout could be clicked repeatedly, and checkout errors were not shown to users.
+- Impact: Users could submit invalid quantities, overfill the cart relative to displayed stock, create duplicate checkout requests, or be left without feedback when order creation failed. Backend validation protects data integrity, but the frontend UX encouraged bad requests.
+- Fix: Clamped product-detail quantities to positive integers within visible stock, disabled Add/Buy for invalid or out-of-stock states, guarded Buy/Checkout against re-entry, surfaced checkout/buy errors with `role="alert"`, capped cart quantity to visible stock, and replaced cart list index keys with stable product ids.
+- Trade-offs: Frontend stock is still a snapshot and can become stale before checkout. The backend remains the source of truth and may still reject checkout if another customer buys the stock first.
+
 ## Cross-cutting
 
 ### Issue: <title>
