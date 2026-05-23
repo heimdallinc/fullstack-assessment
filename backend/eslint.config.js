@@ -10,7 +10,7 @@ module.exports = [
       },
     },
     rules: {
-      'no-unused-vars': 'error',
+      'no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
       'no-undef': 'error',
       semi: ['error', 'always'],
       'consistent-return': 'error',
