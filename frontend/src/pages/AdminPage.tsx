@@ -6,6 +6,8 @@ export default function AdminPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [editing, setEditing] = useState<Record<number, Partial<Product>>>({});
+  const [saving, setSaving] = useState<Record<number, boolean>>({});
+  const [errors, setErrors] = useState<Record<number, string>>({});
 
   useEffect(() => {
     listOrdersAdmin().then(setOrders);
@@ -21,19 +23,35 @@ export default function AdminPage() {
 
   async function save(p: Product) {
     const draft = editing[p.id] || {};
-    setProducts((current) =>
-      current.map((it) =>
-        it.id === p.id
-          ? { ...it, ...draft, price: String(draft.price ?? it.price) }
-          : it,
-      ),
-    );
-    await updateProductAdmin(p.id, {
-      price: draft.price !== undefined ? Number(draft.price) : undefined,
-      stock: draft.stock !== undefined ? Number(draft.stock) : undefined,
-      description: draft.description as string | undefined,
-      name: draft.name as string | undefined,
-    });
+    setSaving((s) => ({ ...s, [p.id]: true }));
+    setErrors((e) => ({ ...e, [p.id]: "" }));
+
+    try {
+      // FIX: Previously the UI was updated BEFORE the API call succeeded.
+      // If the API call failed, the UI showed stale/wrong data with no error.
+      // Now: await the API call first, then update state with server response.
+      const updated = await updateProductAdmin(p.id, {
+        price: draft.price !== undefined ? Number(draft.price) : undefined,
+        stock: draft.stock !== undefined ? Number(draft.stock) : undefined,
+        description: draft.description as string | undefined,
+        name: draft.name as string | undefined,
+      });
+
+      // Update UI from the server's confirmed response
+      setProducts((current) =>
+        current.map((it) => (it.id === p.id ? updated : it)),
+      );
+      // Clear the draft for this product after successful save
+      setEditing((prev) => {
+        const next = { ...prev };
+        delete next[p.id];
+        return next;
+      });
+    } catch (err: any) {
+      setErrors((e) => ({ ...e, [p.id]: err.message || "Save failed" }));
+    } finally {
+      setSaving((s) => ({ ...s, [p.id]: false }));
+    }
   }
 
   return (
@@ -53,8 +71,8 @@ export default function AdminPage() {
             </tr>
           </thead>
           <tbody>
-            {orders.map((o, idx) => (
-              <tr key={idx}>
+            {orders.map((o) => (
+              <tr key={o.id}>
                 <td>{o.id}</td>
                 <td>{o.customerId}</td>
                 <td>${o.totalAmount}</td>
@@ -69,30 +87,42 @@ export default function AdminPage() {
       <section>
         <h2>Products</h2>
         <ul className="admin-products">
-          {products.map((p, idx) => (
-            <li key={idx} className="admin-product">
+          {products.map((p) => (
+            // FIX: Use product id as key instead of array index
+            <li key={p.id} className="admin-product">
               <input
                 type="text"
                 defaultValue={p.name}
                 onChange={(e) => onChangeField(p.id, "name", e.target.value)}
+                aria-label="Product name"
               />
               <input
                 type="text"
                 defaultValue={p.price}
                 onChange={(e) => onChangeField(p.id, "price", e.target.value)}
+                aria-label="Product price"
               />
               <input
                 type="text"
                 defaultValue={String(p.stock)}
                 onChange={(e) => onChangeField(p.id, "stock", e.target.value)}
+                aria-label="Product stock"
               />
               <textarea
                 defaultValue={p.description}
                 onChange={(e) =>
                   onChangeField(p.id, "description", e.target.value)
                 }
+                aria-label="Product description"
               />
-              <button onClick={() => save(p)}>Save</button>
+              {errors[p.id] && <p className="error">{errors[p.id]}</p>}
+              <button
+                onClick={() => save(p)}
+                disabled={saving[p.id]}
+                aria-busy={saving[p.id]}
+              >
+                {saving[p.id] ? "Saving..." : "Save"}
+              </button>
             </li>
           ))}
         </ul>

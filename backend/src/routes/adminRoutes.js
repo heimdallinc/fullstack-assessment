@@ -1,7 +1,12 @@
 const express = require("express");
 const productsRepository = require("../repositories/productsRepository");
+const { requireAdmin } = require("../middleware/auth");
 
 const router = express.Router();
+
+// FIX: All admin routes now require a valid Bearer token.
+// Previously there was no authentication — anyone could create or modify products.
+router.use(requireAdmin);
 
 router.post("/products", async (req, res, next) => {
   try {

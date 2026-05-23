@@ -8,9 +8,14 @@ const adminRoutes = require("./routes/adminRoutes");
 
 const app = express();
 
+const { FRONTEND_ORIGIN } = require("./config/env");
+
 app.use(
   cors({
-    origin: "*",
+    // FIX: Wildcard origin (*) with credentials:true is rejected by browsers
+    // and is a security risk — any site could make credentialed requests.
+    // Use the explicit frontend origin from env config instead.
+    origin: FRONTEND_ORIGIN,
     credentials: true,
   }),
 );
