@@ -1,5 +1,6 @@
 const express = require("express");
 const cors = require("cors");
+const env = require("./config/env");
 
 const productsRoutes = require("./routes/productsRoutes");
 const ordersRoutes = require("./routes/ordersRoutes");
@@ -10,7 +11,7 @@ const app = express();
 
 app.use(
   cors({
-    origin: "*",
+    origin: env.FRONTEND_ORIGIN,
     credentials: true,
   }),
 );

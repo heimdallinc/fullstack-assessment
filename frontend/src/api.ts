@@ -32,7 +32,6 @@ export function getProduct(id: number | string): Promise<Product> {
 export function createOrder(body: {
   customerId: string;
   items: { productId: number; quantity: number }[];
-  totalAmount: number;
 }): Promise<Order> {
   return request<Order>("/orders", {
     method: "POST",
@@ -45,8 +44,10 @@ export function getOrder(id: number | string): Promise<Order> {
 }
 
 export function chargeOrder(orderId: number): Promise<{ order: Order }> {
+  const idempotencyKey = `charge-${orderId}-${Date.now()}`;
   return request<{ order: Order }>(`/payments/charge`, {
     method: "POST",
+    headers: { "Idempotency-Key": idempotencyKey },
     body: JSON.stringify({ orderId }),
   });
 }

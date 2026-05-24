@@ -5,11 +5,10 @@ const router = express.Router();
 
 router.post("/", async (req, res, next) => {
   try {
-    const { customerId, items, totalAmount } = req.body;
+    const { customerId, items } = req.body;
     const order = await ordersService.createOrder({
       customerId,
       items,
-      totalAmount,
     });
     res.status(201).json(order);
   } catch (err) {
