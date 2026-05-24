@@ -16,16 +16,11 @@ async function charge({ orderId, amount }) {
   const wait = randomBetween(PAYMENT_DELAY_MIN_MS, PAYMENT_DELAY_MAX_MS);
   await delay(wait);
 
-  if (Math.random() < PAYMENT_FAILURE_RATE) {
-    const err = new Error("Payment gateway declined");
-    err.status = 502;
-    throw err;
-  }
+  const success = Math.random() >= PAYMENT_FAILURE_RATE;
 
   return {
-    providerTxnId: `txn_${orderId}_${Date.now()}_${Math.floor(
-      Math.random() * 1e6,
-    )}`,
+    success,
+    providerTxnId: `txn_${orderId}_${Date.now()}_${Math.floor(Math.random() * 1e6)}`,
     chargedAmount: amount,
   };
 }

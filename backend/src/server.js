@@ -2,6 +2,8 @@ require("dotenv").config();
 const app = require("./app");
 const { PORT } = require("./config/env");
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`API listening on port ${PORT}`);
 });
+
+module.exports = server;

@@ -113,6 +113,10 @@ body {
   margin-top: 12px;
 }
 
+.error {
+  color: red
+}
+
 .actions button,
 .cart-item button,
 .admin-product button {

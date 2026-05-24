@@ -1,9 +1,6 @@
 const pool = require("../db/postgres");
 
-async function createOrder(
-  { customerId, totalAmount, items },
-  client = pool,
-) {
+async function createOrder({ customerId, totalAmount, items }, client = pool) {
   const orderQuery = `
     INSERT INTO orders (customer_id, total_amount, status)
     VALUES ($1, $2, 'PENDING')
@@ -13,17 +10,19 @@ async function createOrder(
   const { rows } = await client.query(orderQuery, [customerId, totalAmount]);
   const order = rows[0];
 
+  const orderItems = [];
   for (const item of items) {
-    await client.query(
+    const { rows: itemRows } = await client.query(
       `INSERT INTO order_items (order_id, product_id, quantity, unit_price)
-       VALUES ($1, $2, $3, $4)`,
-      [order.id, item.productId, item.quantity, item.unitPrice],
+       VALUES ($1, $2, $3, $4)
+       RETURNING product_id AS "productId", quantity, unit_price AS "unitPrice"`,
+      [order.id, item.productId, item.quantity, item.unitPrice]
     );
+    orderItems.push(itemRows[0]);
   }
 
-  return order;
+  return { ...order, items: orderItems };
 }
-
 async function listOrders({ limit = 50, offset = 0 } = {}) {
   const query = `
     SELECT id, customer_id AS "customerId", total_amount AS "totalAmount",

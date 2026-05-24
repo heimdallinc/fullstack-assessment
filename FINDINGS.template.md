@@ -17,7 +17,7 @@ Group by Backend / Frontend / Cross-cutting.
 
 ### Issue: <title>
 
-- Where:
+- Where: Race condition during stock decrement
 - Why:
 - Impact:
 - Fix:

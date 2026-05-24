@@ -48,7 +48,8 @@ async function decrementStock(productId, quantity, client) {
   const query = `
     UPDATE products
     SET stock = stock - $2, updated_at = NOW()
-    WHERE id = $1
+    WHERE id = $1 
+     AND stock >= $2
     RETURNING id, stock
   `;
   const { rows } = await client.query(query, [productId, quantity]);
