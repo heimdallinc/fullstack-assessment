@@ -125,8 +125,17 @@ body {
 
 .primary {
   background: #1a1a1a;
+  color: #1a1a1a;
+  border-color: #1a1a1a;
+}
+
+.primary-checkout {
+  background: #1a1a1a;
   color: #fff;
   border-color: #1a1a1a;
+  padding: 10px 16px;
+  border-radius: 6px;
+  cursor: pointer;
 }
 
 .cart-list {
@@ -211,4 +220,9 @@ td {
   border: 1px solid #d0d0d3;
   border-radius: 4px;
   font-size: 13px;
+}
+
+.order-link {
+  color: #444;
+  text-decoration: none;
 }
