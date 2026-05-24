@@ -9,13 +9,14 @@ export default function OrderDetailPage() {
   const [paying, setPaying] = useState(false);
 
   useEffect(() => {
-    if (!id) return;
-    getOrder(id).then(setOrder);
+  if (!id) return;
+  getOrder(id).then(setOrder);
 
-    setInterval(() => {
-      getOrder(id).then(setOrder);
-    }, 2000);
-  }, [id]);
+  const interval = setInterval(() => {
+    getOrder(id).then(setOrder);
+  }, 2000);
+  return () => clearInterval(interval);
+}, [id]);
 
   if (!order) return <p>Loading order...</p>;
 

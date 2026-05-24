@@ -8,10 +8,10 @@ export default function ProductsPage() {
   const [q, setQ] = useState("");
   const [loading, setLoading] = useState(false);
 
-  async function load() {
+  async function load(search = "") {
     setLoading(true);
     try {
-      const data = await listProducts(q);
+      const data = await listProducts(search);
       setProducts(data);
     } catch (err) {
       console.error(err);
@@ -20,7 +20,7 @@ export default function ProductsPage() {
   }
 
   useEffect(() => {
-    load();
+    load("");
   }, []);
 
   return (
@@ -33,7 +33,7 @@ export default function ProductsPage() {
           placeholder="Search products"
           onChange={(e) => {
             setQ(e.target.value);
-            load();
+            load(e.target.value);
           }}
         />
       </div>

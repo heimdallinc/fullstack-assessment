@@ -34,10 +34,7 @@ export default function ProductDetailPage() {
     <div className="page">
       <h1>{product.name}</h1>
       <p className="sku">{product.sku}</p>
-      <div
-        className="description"
-        dangerouslySetInnerHTML={{ __html: product.description }}
-      />
+      <p className="description">{product.description}</p>
       <p className="price">${product.price}</p>
       <p className="stock">
         {product.stock > 0 ? `${product.stock} in stock` : "Out of stock"}
@@ -51,11 +48,21 @@ export default function ProductDetailPage() {
         />
       </div>
       <div className="actions">
-        <button onClick={() => add(product, quantity)}>Add to cart</button>
+        <button 
+        onClick={() => {
+          if (product.stock <= 0) return;
+          add(product, quantity);
+        }} 
+        disabled={product.stock <= 0}>
+          Add to cart
+        </button>
         <button onClick={buyNow} className="primary">
           Buy now
         </button>
-      </div>
+        {product.stock <= 0 && (
+        <p className="error">This product is out of stock</p>
+      )}
+            </div>
     </div>
   );
 }
