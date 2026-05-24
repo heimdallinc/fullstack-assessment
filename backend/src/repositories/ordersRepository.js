@@ -25,14 +25,16 @@ async function createOrder(
 }
 
 async function listOrders({ limit = 50, offset = 0 } = {}) {
+  const safeLimit = Math.min(Number(limit) || 50, 100);
+  const safeOffset = Math.max(Number(offset) || 0, 0);
   const query = `
     SELECT id, customer_id AS "customerId", total_amount AS "totalAmount",
            status, created_at AS "createdAt", updated_at AS "updatedAt"
     FROM orders
-    ORDER BY created_at DESC
+    ORDER BY created_at ASC
     LIMIT $1 OFFSET $2
   `;
-  const { rows } = await pool.query(query, [limit, offset]);
+  const { rows } = await pool.query(query, [safeLimit, safeOffset]);
   return rows;
 }
 
@@ -63,7 +65,7 @@ async function markOrderAsPaid(orderId, client = pool) {
   const query = `
     UPDATE orders
     SET status = 'PAID', updated_at = NOW()
-    WHERE id = $1
+    WHERE id = $1 AND status = 'PENDING'
     RETURNING id, customer_id AS "customerId", total_amount AS "totalAmount",
               status, created_at AS "createdAt", updated_at AS "updatedAt"
   `;

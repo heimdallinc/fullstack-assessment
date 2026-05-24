@@ -1,3 +1,4 @@
+const { FRONTEND_ORIGIN } = require("./config/env");
 const express = require("express");
 const cors = require("cors");
 
@@ -10,7 +11,7 @@ const app = express();
 
 app.use(
   cors({
-    origin: "*",
+    origin: FRONTEND_ORIGIN,
     credentials: true,
   }),
 );

@@ -8,8 +8,8 @@ import { useCart } from "./state/CartContext";
 
 export default function App() {
   const { items } = useCart();
-  const cartCount = items.reduce((s, i) => s + i.quantity, 0);
-
+  const cartCount = items.length;
+  
   return (
     <div className="app">
       <header className="topbar">

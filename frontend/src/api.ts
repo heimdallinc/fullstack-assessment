@@ -2,17 +2,17 @@ import type { Order, Product } from "./types";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:3000";
 
-async function request<T>(
-  path: string,
-  init: RequestInit = {},
-): Promise<T> {
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const { headers, ...restInit } = init;
+
   const res = await fetch(`${API_URL}${path}`, {
+    ...restInit,
     headers: {
       "Content-Type": "application/json",
-      ...(init.headers || {}),
+      ...(headers || {}),
     },
-    ...init,
   });
+
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data?.error || res.statusText);
@@ -36,6 +36,7 @@ export function createOrder(body: {
 }): Promise<Order> {
   return request<Order>("/orders", {
     method: "POST",
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
 }
@@ -52,17 +53,21 @@ export function chargeOrder(orderId: number): Promise<{ order: Order }> {
 }
 
 export function listOrdersAdmin(): Promise<Order[]> {
-  return request<Order[]>(`/orders`);
+  const token = localStorage.getItem("admin_token") ?? "";
+
+  return request<Order[]>(`/orders`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
 }
 
 export function updateProductAdmin(
   id: number,
-  body: { price?: number; stock?: number; description?: string; name?: string },
+  body: { price?: number; stock?: number; description?: string; name?: string }
 ): Promise<Product> {
-  const token =
-    localStorage.getItem("admin_token") ??
-    import.meta.env.VITE_ADMIN_TOKEN ??
-    "";
+  const token = localStorage.getItem("admin_token") ?? "";
+
   return request<Product>(`/admin/products/${id}`, {
     method: "PATCH",
     headers: {

@@ -1,7 +1,16 @@
 const express = require("express");
 const productsRepository = require("../repositories/productsRepository");
+const { ADMIN_TOKEN } = require("../config/env");
 
 const router = express.Router();
+
+router.use((req, res, next) => {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || authHeader !== `Bearer ${ADMIN_TOKEN}`) {
+    return res.status(401).json({ error: "Unauthorized access" });
+  }
+  next();
+});
 
 router.post("/products", async (req, res, next) => {
   try {

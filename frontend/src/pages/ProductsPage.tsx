@@ -8,10 +8,10 @@ export default function ProductsPage() {
   const [q, setQ] = useState("");
   const [loading, setLoading] = useState(false);
 
-  async function load() {
+  async function load(searchQuery: string) {
     setLoading(true);
     try {
-      const data = await listProducts(q);
+      const data = await listProducts(searchQuery);
       setProducts(data);
     } catch (err) {
       console.error(err);
@@ -20,8 +20,11 @@ export default function ProductsPage() {
   }
 
   useEffect(() => {
-    load();
-  }, []);
+    const delayDebounceFn = setTimeout(() => {
+      load(q);
+    }, 300);
+    return () => clearTimeout(delayDebounceFn);
+  }, [q]);
 
   return (
     <div className="page">
@@ -33,7 +36,6 @@ export default function ProductsPage() {
           placeholder="Search products"
           onChange={(e) => {
             setQ(e.target.value);
-            load();
           }}
         />
       </div>
