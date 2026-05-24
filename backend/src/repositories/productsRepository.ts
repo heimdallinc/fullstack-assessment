@@ -1,15 +1,15 @@
-const pool = require("../db/postgres");
+import pool from "../db/postgres";
 
-async function listProducts({ q } = {}, client = pool) {
+async function listProducts({ q }: { q?: string } = {}, client = pool) {
   if (q) {
     const query = `
       SELECT id, sku, name, description, price, stock,
              created_at AS "createdAt", updated_at AS "updatedAt"
       FROM products
-      WHERE name ILIKE '%${q}%' OR sku ILIKE '%${q}%'
+      WHERE name ILIKE $1 OR sku ILIKE $1
       ORDER BY id ASC
     `;
-    const { rows } = await client.query(query);
+    const { rows } = await client.query(query, [`%${q}%`]);
     return rows;
   }
 
@@ -38,7 +38,8 @@ async function getProductByIdForUpdate(productId, client) {
   const query = `
     SELECT id, sku, name, description, price, stock
     FROM products
-    WHERE id = $1
+    WHERE id = $1 
+    FOR UPDATE
   `;
   const { rows } = await client.query(query, [productId]);
   return rows[0] || null;
@@ -48,11 +49,16 @@ async function decrementStock(productId, quantity, client) {
   const query = `
     UPDATE products
     SET stock = stock - $2, updated_at = NOW()
-    WHERE id = $1
+    WHERE id = $1 AND stock >= $2
     RETURNING id, stock
   `;
   const { rows } = await client.query(query, [productId, quantity]);
-  return rows[0] || null;
+  if(!rows[0]) {
+ const error: any = new Error(`Insufficient stock for product ${productId}`);
+    error.status = 409;
+    throw error;
+  }
+  return rows[0] ;
 }
 
 async function createProduct({ sku, name, description, price, stock }) {
@@ -94,7 +100,7 @@ async function updateProduct(productId, { price, stock, description, name }) {
   return rows[0] || null;
 }
 
-module.exports = {
+export { 
   listProducts,
   getProductById,
   getProductByIdForUpdate,

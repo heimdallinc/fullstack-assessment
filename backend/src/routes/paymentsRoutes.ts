@@ -1,5 +1,6 @@
-const express = require("express");
-const ordersService = require("../services/ordersService");
+import express from "express";
+import * as ordersService from "../services/ordersService";
+import { WEBHOOK_SECRET } from "../config/env";
 
 const router = express.Router();
 
@@ -16,6 +17,11 @@ router.post("/charge", async (req, res, next) => {
 
 router.post("/webhook", async (req, res, next) => {
   try {
+    const signature = req.header("X-Webhook-Secret");
+    if (!signature || signature !== WEBHOOK_SECRET) {
+      return res.status(401).json({ error: "Invalid webhook signature" });
+    }
+
     const { providerEventId, orderId, eventType, payload } = req.body;
     const result = await ordersService.processPaymentWebhook({
       providerEventId,
@@ -29,4 +35,4 @@ router.post("/webhook", async (req, res, next) => {
   }
 });
 
-module.exports = router;
+export default router;
