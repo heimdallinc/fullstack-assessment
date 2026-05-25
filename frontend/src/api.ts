@@ -9,6 +9,7 @@ async function request<T>(
   const res = await fetch(`${API_URL}${path}`, {
     headers: {
       "Content-Type": "application/json",
+      "Idempotency-Key": crypto.randomUUID(),
       ...(init.headers || {}),
     },
     ...init,

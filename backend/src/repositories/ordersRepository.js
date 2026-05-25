@@ -5,99 +5,225 @@ async function createOrder(
   client = pool,
 ) {
   const orderQuery = `
-    INSERT INTO orders (customer_id, total_amount, status)
+    INSERT INTO orders (
+      customer_id,
+      total_amount,
+      status
+    )
     VALUES ($1, $2, 'PENDING')
-    RETURNING id, customer_id AS "customerId", total_amount AS "totalAmount",
-              status, created_at AS "createdAt"
+    RETURNING
+      id,
+      customer_id AS "customerId",
+      total_amount AS "totalAmount",
+      status,
+      created_at AS "createdAt",
+      updated_at AS "updatedAt"
   `;
-  const { rows } = await client.query(orderQuery, [customerId, totalAmount]);
+
+  const { rows } = await client.query(orderQuery, [
+    customerId,
+    totalAmount,
+  ]);
+
   const order = rows[0];
 
   for (const item of items) {
     await client.query(
-      `INSERT INTO order_items (order_id, product_id, quantity, unit_price)
-       VALUES ($1, $2, $3, $4)`,
-      [order.id, item.productId, item.quantity, item.unitPrice],
+      `
+      INSERT INTO order_items (
+        order_id,
+        product_id,
+        quantity,
+        unit_price
+      )
+      VALUES ($1, $2, $3, $4)
+      `,
+      [
+        order.id,
+        item.productId,
+        item.quantity,
+        item.unitPrice,
+      ],
     );
   }
 
   return order;
 }
 
-async function listOrders({ limit = 50, offset = 0 } = {}) {
+async function listOrders(
+  { limit = 50, offset = 0 } = {},
+  client = pool,
+) {
   const query = `
-    SELECT id, customer_id AS "customerId", total_amount AS "totalAmount",
-           status, created_at AS "createdAt", updated_at AS "updatedAt"
+    SELECT
+      id,
+      customer_id AS "customerId",
+      total_amount AS "totalAmount",
+      status,
+      created_at AS "createdAt",
+      updated_at AS "updatedAt"
     FROM orders
     ORDER BY created_at DESC
     LIMIT $1 OFFSET $2
   `;
-  const { rows } = await pool.query(query, [limit, offset]);
+
+  const { rows } = await client.query(query, [
+    limit,
+    offset,
+  ]);
+
   return rows;
 }
 
-async function getOrderById(orderId) {
+async function getOrderById(
+  orderId,
+  client = pool,
+) {
   const query = `
-    SELECT id, customer_id AS "customerId", total_amount AS "totalAmount",
-           status, created_at AS "createdAt", updated_at AS "updatedAt"
+    SELECT
+      id,
+      customer_id AS "customerId",
+      total_amount AS "totalAmount",
+      status,
+      created_at AS "createdAt",
+      updated_at AS "updatedAt"
     FROM orders
     WHERE id = $1
   `;
-  const { rows } = await pool.query(query, [orderId]);
+
+  const { rows } = await client.query(query, [
+    orderId,
+  ]);
+
   return rows[0] || null;
 }
 
-async function getOrderByIdForUpdate(orderId, client) {
+async function getOrderByIdForUpdate(
+  orderId,
+  client = pool,
+) {
   const query = `
-    SELECT id, customer_id AS "customerId", total_amount AS "totalAmount",
-           status, created_at AS "createdAt", updated_at AS "updatedAt"
+    SELECT
+      id,
+      customer_id AS "customerId",
+      total_amount AS "totalAmount",
+      status,
+      created_at AS "createdAt",
+      updated_at AS "updatedAt"
     FROM orders
     WHERE id = $1
     FOR UPDATE
   `;
-  const { rows } = await client.query(query, [orderId]);
+
+  const { rows } = await client.query(query, [
+    orderId,
+  ]);
+
   return rows[0] || null;
 }
 
-async function markOrderAsPaid(orderId, client = pool) {
+async function markOrderAsPaid(
+  orderId,
+  client = pool,
+) {
   const query = `
     UPDATE orders
-    SET status = 'PAID', updated_at = NOW()
+    SET
+      status = 'PAID',
+      updated_at = NOW()
     WHERE id = $1
-    RETURNING id, customer_id AS "customerId", total_amount AS "totalAmount",
-              status, created_at AS "createdAt", updated_at AS "updatedAt"
+    RETURNING
+      id,
+      customer_id AS "customerId",
+      total_amount AS "totalAmount",
+      status,
+      created_at AS "createdAt",
+      updated_at AS "updatedAt"
   `;
-  const { rows } = await client.query(query, [orderId]);
+
+  const { rows } = await client.query(query, [
+    orderId,
+  ]);
+
   return rows[0] || null;
 }
 
-async function getOrderWithDetails(orderId) {
+async function markOrderAsFailed(
+  orderId,
+  client = pool,
+) {
+  const query = `
+    UPDATE orders
+    SET status = 'FAILED',
+        updated_at = NOW()
+    WHERE id = $1
+    RETURNING id,
+              customer_id AS "customerId",
+              total_amount AS "totalAmount",
+              status,
+              created_at AS "createdAt",
+              updated_at AS "updatedAt"
+  `;
+
+  const { rows } = await client.query(query, [
+    orderId,
+  ]);
+
+  return rows[0] || null;
+}
+
+async function getOrderWithDetails(
+  orderId,
+  client = pool,
+) {
   const orderQuery = `
-    SELECT id, customer_id AS "customerId", total_amount AS "totalAmount",
-           status, created_at AS "createdAt", updated_at AS "updatedAt"
+    SELECT
+      id,
+      customer_id AS "customerId",
+      total_amount AS "totalAmount",
+      status,
+      created_at AS "createdAt",
+      updated_at AS "updatedAt"
     FROM orders
     WHERE id = $1
   `;
+
   const itemsQuery = `
-    SELECT oi.id, oi.product_id AS "productId", oi.quantity, oi.unit_price AS "unitPrice",
-           p.name, p.sku
+    SELECT
+      oi.id,
+      oi.product_id AS "productId",
+      oi.quantity,
+      oi.unit_price AS "unitPrice",
+      p.name,
+      p.sku
     FROM order_items oi
-    JOIN products p ON p.id = oi.product_id
+    JOIN products p
+      ON p.id = oi.product_id
     WHERE oi.order_id = $1
     ORDER BY oi.id ASC
   `;
+
   const paymentsQuery = `
-    SELECT id, order_id AS "orderId", amount, provider_txn_id AS "providerTxnId",
-           status, created_at AS "createdAt"
+    SELECT
+      id,
+      order_id AS "orderId",
+      amount,
+      provider_txn_id AS "providerTxnId",
+      status,
+      created_at AS "createdAt"
     FROM payments
     WHERE order_id = $1
     ORDER BY created_at ASC
   `;
 
-  const [orderResult, itemsResult, paymentsResult] = await Promise.all([
-    pool.query(orderQuery, [orderId]),
-    pool.query(itemsQuery, [orderId]),
-    pool.query(paymentsQuery, [orderId]),
+  const [
+    orderResult,
+    itemsResult,
+    paymentsResult,
+  ] = await Promise.all([
+    client.query(orderQuery, [orderId]),
+    client.query(itemsQuery, [orderId]),
+    client.query(paymentsQuery, [orderId]),
   ]);
 
   if (orderResult.rowCount === 0) {
@@ -117,5 +243,6 @@ module.exports = {
   getOrderById,
   getOrderByIdForUpdate,
   markOrderAsPaid,
+  markOrderAsFailed,
   getOrderWithDetails,
 };

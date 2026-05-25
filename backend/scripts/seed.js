@@ -41,20 +41,31 @@ const products = [
 ];
 
 async function main() {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("Refusing to seed production database");
+  }
+
   const client = await pool.connect();
+
   try {
     await client.query("BEGIN");
-    await client.query("DELETE FROM payment_events");
-    await client.query("DELETE FROM payments");
-    await client.query("DELETE FROM order_items");
-    await client.query("DELETE FROM orders");
-    await client.query("DELETE FROM products");
 
-    for (const p of products) {
+    await client.query(`
+      TRUNCATE payment_events, payments, order_items, orders, products
+      RESTART IDENTITY CASCADE
+    `);
+
+    for (const product of products) {
       await client.query(
         `INSERT INTO products (sku, name, description, price, stock)
          VALUES ($1, $2, $3, $4, $5)`,
-        [p.sku, p.name, p.description, p.price, p.stock],
+        [
+          product.sku,
+          product.name,
+          product.description,
+          product.price,
+          product.stock,
+        ]
       );
     }
 
@@ -65,11 +76,14 @@ async function main() {
     throw err;
   } finally {
     client.release();
-    await pool.end();
   }
 }
 
-main().catch((err) => {
-  console.error("Seed failed", err);
-  process.exit(1);
-});
+main()
+  .catch((err) => {
+    console.error("Seed failed", err);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await pool.end();
+  });
