@@ -10,6 +10,15 @@
     "test": "jest --runInBand --detectOpenHandles",
     "lint": "eslint src"
   },
+  "jest": {
+    "testMatch": [
+      "**/tests/**/*.test.js",
+      "**/src/**/*.spec.js"
+    ],
+    "testPathIgnorePatterns": [
+      "/node_modules/"
+    ]
+  },
   "dependencies": {
     "cors": "^2.8.5",
     "dotenv": "^17.3.1",
