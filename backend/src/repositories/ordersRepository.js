@@ -63,8 +63,8 @@ async function markOrderAsPaid(orderId, client = pool) {
   const query = `
     UPDATE orders
     SET status = 'PAID', updated_at = NOW()
-    WHERE id = $1
-    RETURNING id, customer_id AS "customerId", total_amount AS "totalAmount",
+    WHERE id = $1 AND status = 'PENDING'
+      RETURNING id, customer_id AS "customerId", total_amount AS "totalAmount",
               status, created_at AS "createdAt", updated_at AS "updatedAt"
   `;
   const { rows } = await client.query(query, [orderId]);

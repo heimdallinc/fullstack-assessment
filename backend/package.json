@@ -7,7 +7,17 @@
     "dev": "nodemon src/server.js",
     "db:migrate": "node scripts/migrate.js",
     "db:seed": "node scripts/seed.js",
-    "test": "jest --runInBand --detectOpenHandles"
+    "test": "jest --runInBand --detectOpenHandles",
+    "lint": "eslint src"
+  },
+  "jest": {
+    "testMatch": [
+      "**/tests/**/*.test.js",
+      "**/src/**/*.spec.js"
+    ],
+    "testPathIgnorePatterns": [
+      "/node_modules/"
+    ]
   },
   "dependencies": {
     "cors": "^2.8.5",
@@ -17,6 +27,9 @@
     "pg": "^8.20.0"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.4",
+    "eslint": "^9.39.4",
+    "globals": "^17.6.0",
     "jest": "^30.3.0",
     "nodemon": "^3.1.14",
     "supertest": "^7.0.0"

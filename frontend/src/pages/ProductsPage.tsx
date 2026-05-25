@@ -21,7 +21,7 @@ export default function ProductsPage() {
 
   useEffect(() => {
     load();
-  }, []);
+  }, [q]);
 
   return (
     <div className="page">
@@ -33,7 +33,6 @@ export default function ProductsPage() {
           placeholder="Search products"
           onChange={(e) => {
             setQ(e.target.value);
-            load();
           }}
         />
       </div>
