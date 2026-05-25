@@ -61,7 +61,8 @@ describe("chargeOrder", () => {
       chargedAmount: 100,
       providerTxnId: "txn_1",
     });
-    paymentsRepository.createPayment.mockResolvedValue({ id: 1 });
+    paymentsRepository.createPayment.mockResolvedValue({ id: 1, providerTxnId: "txn_1", amount: 100 });
+    paymentsRepository.createWebhookEvent.mockResolvedValue({ id: 1 });
     ordersRepository.markOrderAsPaid.mockResolvedValue({ id: 1, status: "PAID" });
 
     await ordersService.chargeOrder({ orderId: 1 });
@@ -71,6 +72,23 @@ describe("chargeOrder", () => {
       mockClient
     );
     expect(ordersRepository.getOrderById).not.toHaveBeenCalled();
+  });
+
+  test("chargeOrder writes payment_succeeded event to payment_events after commit", async () => {
+    ordersRepository.getOrderByIdForUpdate.mockResolvedValue({ id: 1, status: "PENDING", totalAmount: 100 });
+    paymentGateway.charge.mockResolvedValue({ chargedAmount: 100, providerTxnId: "txn_abc" });
+    paymentsRepository.createPayment.mockResolvedValue({ id: 1, providerTxnId: "txn_abc", amount: 100 });
+    paymentsRepository.createWebhookEvent.mockResolvedValue({ id: 1 });
+    ordersRepository.markOrderAsPaid.mockResolvedValue({ id: 1, status: "PAID" });
+
+    await ordersService.chargeOrder({ orderId: 1 });
+
+    expect(paymentsRepository.createWebhookEvent).toHaveBeenCalledWith({
+      providerEventId: "txn_abc",
+      orderId: 1,
+      eventType: "payment_succeeded",
+      payload: { chargedAmount: 100 },
+    });
   });
 
   test("Issue 3: throws HTTP_STATUS.NOT_FOUND when order does not exist", async () => {
@@ -112,8 +130,12 @@ describe("chargeOrder", () => {
       chargedAmount: 100,
       providerTxnId: "txn_1",
     });
-    paymentsRepository.createPayment.mockResolvedValue({ id: 1 });
+    paymentsRepository.createPayment.mockResolvedValue({ id: 1, providerTxnId: "txn_1", amount: 100 });
     ordersRepository.markOrderAsPaid.mockResolvedValue({ id: 1, status: "PAID" });
+    paymentsRepository.createWebhookEvent.mockImplementation(() => {
+      callOrder.push("event");
+      return Promise.resolve({ id: 1 });
+    });
     redis.set.mockImplementation(() => {
       callOrder.push("redis");
       return Promise.resolve("OK");
@@ -121,7 +143,7 @@ describe("chargeOrder", () => {
 
     await ordersService.chargeOrder({ orderId: 1, idempotencyKey: "idem-1" });
 
-    expect(callOrder).toEqual(["committed", "redis"]);
+    expect(callOrder).toEqual(["committed", "event", "redis"]);
   });
 
   test("Issue 6: returns cached result immediately when idempotency key exists", async () => {

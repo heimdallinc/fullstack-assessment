@@ -108,6 +108,13 @@ async function chargeOrder({ orderId, idempotencyKey }) {
     return { order: updatedOrder, payment };
   });
 
+  await paymentsRepository.createWebhookEvent({
+    providerEventId: result.payment.providerTxnId,
+    orderId,
+    eventType: "payment_succeeded",
+    payload: { chargedAmount: result.payment.amount },
+  });
+
   if (idempotencyKey) {
     await redis.set(
         `idem:${idempotencyKey}`,
