@@ -21,19 +21,26 @@ export default function AdminPage() {
 
   async function save(p: Product) {
     const draft = editing[p.id] || {};
-    setProducts((current) =>
-      current.map((it) =>
-        it.id === p.id
-          ? { ...it, ...draft, price: String(draft.price ?? it.price) }
-          : it,
-      ),
-    );
-    await updateProductAdmin(p.id, {
-      price: draft.price !== undefined ? Number(draft.price) : undefined,
-      stock: draft.stock !== undefined ? Number(draft.stock) : undefined,
-      description: draft.description as string | undefined,
-      name: draft.name as string | undefined,
-    });
+    try {
+      const updated = await updateProductAdmin(p.id, {
+        price: draft.price !== undefined ? Number(draft.price) : undefined,
+        stock: draft.stock !== undefined ? Number(draft.stock) : undefined,
+        description: draft.description as string | undefined,
+        name: draft.name as string | undefined,
+      });
+      // Only update local state after the API call succeeds
+      setProducts((current) =>
+        current.map((it) => (it.id === p.id ? updated : it)),
+      );
+      setEditing((prev) => {
+        const next = { ...prev };
+        delete next[p.id];
+        return next;
+      });
+    } catch (err) {
+      console.error("Failed to save product", err);
+      alert("Save failed. Please try again.");
+    }
   }
 
   return (

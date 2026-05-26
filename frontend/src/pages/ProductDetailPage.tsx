@@ -10,6 +10,8 @@ export default function ProductDetailPage() {
   const { add } = useCart();
   const [product, setProduct] = useState<Product | null>(null);
   const [quantity, setQuantity] = useState(1);
+  const [buying, setBuying] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -21,27 +23,33 @@ export default function ProductDetailPage() {
   if (!product) return <p>Loading...</p>;
 
   async function buyNow() {
-    if (!product) return;
-    const order = await createOrder({
-      customerId: "customer_001",
-      items: [{ productId: product.id, quantity }],
-      totalAmount: parseFloat(product.price) * quantity,
-    });
-    navigate(`/orders/${order.id}`);
+    if (!product || buying) return;
+    setError(null);
+    setBuying(true);
+    try {
+      const order = await createOrder({
+        customerId: "customer_001",
+        items: [{ productId: product.id, quantity }],
+        totalAmount: parseFloat(product.price) * quantity,
+      });
+      navigate(`/orders/${order.id}`);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Checkout failed");
+    } finally {
+      setBuying(false);
+    }
   }
 
   return (
     <div className="page">
       <h1>{product.name}</h1>
       <p className="sku">{product.sku}</p>
-      <div
-        className="description"
-        dangerouslySetInnerHTML={{ __html: product.description }}
-      />
+      <p className="description">{product.description}</p>
       <p className="price">${product.price}</p>
       <p className="stock">
         {product.stock > 0 ? `${product.stock} in stock` : "Out of stock"}
       </p>
+      {error && <p className="error">{error}</p>}
       <div className="qty-row">
         <input
           type="number"
@@ -52,8 +60,8 @@ export default function ProductDetailPage() {
       </div>
       <div className="actions">
         <button onClick={() => add(product, quantity)}>Add to cart</button>
-        <button onClick={buyNow} className="primary">
-          Buy now
+        <button onClick={buyNow} className="primary" disabled={buying}>
+          {buying ? "Placing order..." : "Buy now"}
         </button>
       </div>
     </div>
