@@ -1,12 +1,53 @@
 import {
   createContext,
   useCallback,
+  useEffect,
   useContext,
   useMemo,
   useState,
   ReactNode,
 } from "react";
 import type { CartItem, Product } from "../types";
+
+const CART_STORAGE_KEY = "cart_items";
+
+function readStoredCart(): CartItem[] {
+  if (typeof window === "undefined") {
+    return [];
+  }
+
+  try {
+    const raw = window.localStorage.getItem(CART_STORAGE_KEY);
+    if (!raw) {
+      return [];
+    }
+
+    const parsed = JSON.parse(raw) as CartItem[];
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+
+    return parsed
+      .map((item) => ({
+        productId: Number(item?.productId),
+        name: item?.name,
+        price: Number(item?.price),
+        quantity: Number(item?.quantity),
+      }))
+      .filter(
+        (item) =>
+          Number.isInteger(item.productId) &&
+          item.productId > 0 &&
+          typeof item.name === "string" &&
+          item.name.length > 0 &&
+          Number.isFinite(item.price) &&
+          Number.isInteger(item.quantity) &&
+          item.quantity > 0,
+      );
+  } catch {
+    return [];
+  }
+}
 
 interface CartContextValue {
   items: CartItem[];
@@ -19,7 +60,11 @@ interface CartContextValue {
 const CartContext = createContext<CartContextValue | undefined>(undefined);
 
 export function CartProvider({ children }: { children: ReactNode }) {
-  const [items, setItems] = useState<CartItem[]>([]);
+  const [items, setItems] = useState<CartItem[]>(readStoredCart);
+
+  useEffect(() => {
+    window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items));
+  }, [items]);
 
   const add = useCallback((product: Product, quantity = 1) => {
     setItems((current) => {
