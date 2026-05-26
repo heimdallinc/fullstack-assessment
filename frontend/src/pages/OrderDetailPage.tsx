@@ -7,23 +7,34 @@ export default function OrderDetailPage() {
   const { id } = useParams();
   const [order, setOrder] = useState<Order | null>(null);
   const [paying, setPaying] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
     getOrder(id).then(setOrder);
 
-    setInterval(() => {
+    const interval = setInterval(() => {
       getOrder(id).then(setOrder);
     }, 2000);
+
+    // Clear the interval when the component unmounts or id changes
+    return () => clearInterval(interval);
   }, [id]);
 
   if (!order) return <p>Loading order...</p>;
 
   async function pay() {
+    if (paying) return;
+    setError(null);
     setPaying(true);
-    const result = await chargeOrder(order!.id);
-    setOrder(result.order);
-    setPaying(false);
+    try {
+      const result = await chargeOrder(order!.id);
+      setOrder(result.order);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Payment failed");
+    } finally {
+      setPaying(false);
+    }
   }
 
   return (
@@ -53,8 +64,10 @@ export default function OrderDetailPage() {
         ))}
       </ul>
 
+      {error && <p className="error">{error}</p>}
+
       {order.status === "PENDING" && (
-        <button className="primary" onClick={pay}>
+        <button className="primary" onClick={pay} disabled={paying}>
           {paying ? "Charging..." : "Pay now"}
         </button>
       )}

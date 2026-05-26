@@ -6,8 +6,9 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "db:migrate": "node scripts/migrate.js",
+    "db:migrate:v2": "node scripts/migrate_v2.js",
     "db:seed": "node scripts/seed.js",
-    "test": "jest --runInBand --detectOpenHandles"
+    "test": "jest --runInBand --forceExit"
   },
   "dependencies": {
     "cors": "^2.8.5",
