@@ -1,11 +1,13 @@
 const express = require("express");
 const productsRepository = require("../repositories/productsRepository");
 
+const requireAdmin = require("../middleware/requireAdmin");
 const router = express.Router();
+router.use(requireAdmin);
 
 router.post("/products", async (req, res, next) => {
   try {
-    const { sku, name, description, price, stock } = req.body;
+    const { sku, name, description, price, stock } = req.body ?? {};
     if (!sku || !name || price == null || stock == null) {
       return res
         .status(400)

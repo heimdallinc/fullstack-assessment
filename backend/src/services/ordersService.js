@@ -20,116 +20,162 @@ async function withTransaction(callback) {
   }
 }
 
-async function createOrder({ customerId, items, totalAmount }) {
+async function createOrder({ customerId, items }) {
   if (!customerId || !Array.isArray(items) || items.length === 0) {
     const error = new Error("customerId and items are required");
     error.status = 400;
     throw error;
   }
 
-  const enrichedItems = [];
+  // Collapse duplicate productIds so we lock/decrement each row once.
+  const merged = new Map();
   for (const item of items) {
-    const product = await productsRepository.getProductById(item.productId);
-    if (!product) {
-      const error = new Error(`Product ${item.productId} not found`);
-      error.status = 404;
+    const qty = Number(item.quantity);
+    if (!Number.isInteger(qty) || qty <= 0) {
+      const error = new Error("quantity must be a positive integer");
+      error.status = 400;
       throw error;
     }
-    if (product.stock < item.quantity) {
-      const error = new Error(`Insufficient stock for ${product.name}`);
-      error.status = 409;
-      throw error;
-    }
-    enrichedItems.push({
-      productId: product.id,
-      quantity: item.quantity,
-      unitPrice: Number(product.price),
-    });
+    merged.set(item.productId, (merged.get(item.productId) || 0) + qty);
   }
 
-  for (const item of enrichedItems) {
-    await productsRepository.decrementStock(
-      item.productId,
-      item.quantity,
-      db,
+  // Lock product rows in a deterministic order to avoid deadlocks.
+  const orderedIds = [...merged.keys()].sort((a, b) => Number(a) - Number(b));
+
+  return withTransaction(async (client) => {
+    const enrichedItems = [];
+    let computedTotal = 0n; // accumulate in integer cents
+
+    for (const productId of orderedIds) {
+      const quantity = merged.get(productId);
+      // FOR UPDATE: serializes concurrent orders for the same product.
+      const product = await productsRepository.getProductByIdForUpdate(
+        productId,
+        client,
+      );
+      if (!product) {
+        const error = new Error(`Product ${productId} not found`);
+        error.status = 404;
+        throw error;
+      }
+      if (product.stock < quantity) {
+        const error = new Error(`Insufficient stock for ${product.name}`);
+        error.status = 409;
+        throw error;
+      }
+
+      await productsRepository.decrementStock(productId, quantity, client);
+
+      const unitCents = Math.round(Number(product.price) * 100);
+      computedTotal += BigInt(unitCents) * BigInt(quantity);
+
+      enrichedItems.push({
+        productId: product.id,
+        quantity,
+        unitPrice: Number(product.price),
+      });
+    }
+
+    const totalAmount = Number(computedTotal) / 100;
+
+    return ordersRepository.createOrder(
+      { customerId, totalAmount, items: enrichedItems },
+      client, // create order + items in the same transaction
     );
-  }
-
-  const order = await ordersRepository.createOrder({
-    customerId,
-    totalAmount: Number(totalAmount),
-    items: enrichedItems,
   });
-
-  return order;
 }
 
 async function chargeOrder({ orderId, idempotencyKey }) {
-  if (idempotencyKey) {
-    const cached = await redis.get(`idem:${idempotencyKey}`);
-    if (cached) {
-      return JSON.parse(cached);
+  return withTransaction(async (client) => {
+    const order = await ordersRepository.getOrderByIdForUpdate(orderId, client);
+
+    if (!order || order.status !== "PENDING") {
+      throw Object.assign(new Error("Only pending orders can be charged"), {
+        status: 409,
+      });
     }
-  }
 
-  const order = await ordersRepository.getOrderById(orderId);
-  if (!order) {
-    const error = new Error("Order not found");
-    error.status = 404;
-    throw error;
-  }
+    await ordersRepository.setOrderStatus(order.id, "CHARGING", client);
 
-  if (order.status !== "PENDING") {
-    const error = new Error("Only pending orders can be charged");
-    error.status = 409;
-    throw error;
-  }
+    let gatewayResponse;
+    try {
+      gatewayResponse = await paymentGateway.charge({
+        orderId: order.id,
+        amount: order.totalAmount,
+      });
+    } catch (err) {
+      await ordersRepository.setOrderStatus(order.id, "PENDING", client);
+      throw err;
+    }
 
-  const gatewayResponse = await paymentGateway.charge({
-    orderId: order.id,
-    amount: order.totalAmount,
+    try {
+      const payment = await paymentsRepository.createPayment(
+        {
+          orderId: order.id,
+          amount: gatewayResponse.chargedAmount,
+          providerTxnId: gatewayResponse.providerTxnId,
+          status: "SUCCESS",
+          idempotencyKey,
+        },
+        client,
+      );
+
+      await ordersRepository.markOrderAsPaid(order.id, client);
+
+      return { order, payment };
+    } catch (err) {
+      // If duplicate idempotency key → fetch existing payment
+      const existing =
+        await paymentsRepository.findPaymentByIdempotencyKey(idempotencyKey);
+
+      if (existing) {
+        const order = await ordersRepository.getOrderById(existing.orderId);
+        return { order, payment: existing };
+      }
+
+      throw err;
+    }
   });
-
-  const payment = await paymentsRepository.createPayment({
-    orderId: order.id,
-    amount: gatewayResponse.chargedAmount,
-    providerTxnId: gatewayResponse.providerTxnId,
-    status: "SUCCESS",
-    idempotencyKey,
-  });
-
-  const updatedOrder = await ordersRepository.markOrderAsPaid(order.id);
-
-  if (idempotencyKey) {
-    await redis.set(
-      `idem:${idempotencyKey}`,
-      JSON.stringify({ order: updatedOrder, payment }),
-      "EX",
-      3600,
-    );
-  }
-
-  return { order: updatedOrder, payment };
 }
-
 async function processPaymentWebhook({
   providerEventId,
   orderId,
   eventType,
   payload,
 }) {
-  await paymentsRepository.createWebhookEvent({
-    providerEventId,
-    orderId,
-    eventType,
-    payload,
-  });
-
-  if (eventType === "payment_succeeded") {
-    await ordersRepository.markOrderAsPaid(orderId);
+  if (!providerEventId) {
+    const error = new Error("providerEventId is required");
+    error.status = 400;
+    throw error;
   }
 
-  return { accepted: true };
+  return withTransaction(async (client) => {
+    try {
+      await paymentsRepository.createWebhookEvent(
+        { providerEventId, orderId, eventType, payload },
+        client,
+      );
+    } catch (err) {
+      if (err.code === "23505") {
+        // Duplicate delivery — already processed, ack without re-applying.
+        return { accepted: true, duplicate: true };
+      }
+      throw err;
+    }
+
+    if (eventType === "payment_succeeded") {
+      const order = await ordersRepository.getOrderByIdForUpdate(
+        orderId,
+        client,
+      );
+      // Apply the paid transition from PENDING or CHARGING; never double-apply.
+      if (order && (order.status === "PENDING" || order.status === "CHARGING")) {
+        await ordersRepository.markOrderAsPaid(orderId, client);
+      }
+    }
+
+    return { accepted: true };
+  });
 }
 
 async function getOrderById(orderId) {

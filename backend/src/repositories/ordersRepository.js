@@ -111,6 +111,18 @@ async function getOrderWithDetails(orderId) {
   };
 }
 
+async function setOrderStatus(orderId, status, client = pool) {
+  const query = `
+    UPDATE orders
+    SET status = $2, updated_at = NOW()
+    WHERE id = $1
+    RETURNING id, customer_id AS "customerId", total_amount AS "totalAmount",
+              status, created_at AS "createdAt", updated_at AS "updatedAt"
+  `;
+  const { rows } = await client.query(query, [orderId, status]);
+  return rows[0] || null;
+}
+
 module.exports = {
   createOrder,
   listOrders,
@@ -118,4 +130,5 @@ module.exports = {
   getOrderByIdForUpdate,
   markOrderAsPaid,
   getOrderWithDetails,
+  setOrderStatus,
 };

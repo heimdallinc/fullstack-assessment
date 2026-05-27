@@ -8,20 +8,24 @@ export default function ProductsPage() {
   const [q, setQ] = useState("");
   const [loading, setLoading] = useState(false);
 
-  async function load() {
+  useEffect(() => {
+  let active = true;
+  const handle = setTimeout(async () => {
     setLoading(true);
     try {
       const data = await listProducts(q);
-      setProducts(data);
+      if (active) setProducts(data);
     } catch (err) {
-      console.error(err);
+      if (active) console.error(err);
+    } finally {
+      if (active) setLoading(false);
     }
-    setLoading(false);
-  }
-
-  useEffect(() => {
-    load();
-  }, []);
+  }, 300);
+  return () => {
+    active = false;       // discard out-of-order responses
+    clearTimeout(handle);
+  };
+}, [q]);
 
   return (
     <div className="page">
@@ -33,14 +37,14 @@ export default function ProductsPage() {
           placeholder="Search products"
           onChange={(e) => {
             setQ(e.target.value);
-            load();
+            // load();
           }}
         />
       </div>
       {loading && <p>Loading...</p>}
       <ul className="product-grid">
-        {products.map((p, idx) => (
-          <li key={idx} className="product-card">
+        {products.map((p) => (
+          <li key={p.id} className="product-card">
             <Link to={`/products/${p.id}`}>
               <h3>{p.name}</h3>
               <p className="sku">{p.sku}</p>
