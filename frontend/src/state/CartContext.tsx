@@ -25,9 +25,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setItems((current) => {
       const existing = current.find((i) => i.productId === product.id);
       if (existing) {
+        const newQuantity = existing.quantity + quantity;
+        const capped = Math.min(newQuantity, product.stock);
         return current.map((i) =>
           i.productId === product.id
-            ? { ...i, quantity: i.quantity + quantity }
+            ? { ...i, quantity: capped }
             : i,
         );
       }
@@ -36,8 +38,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
         {
           productId: product.id,
           name: product.name,
-          price: parseFloat(product.price),
-          quantity,
+          price: Math.round(parseFloat(product.price) * 100),
+          quantity: Math.min(quantity, product.stock),
+          stock: product.stock,
         },
       ];
     });
@@ -50,7 +53,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const clear = useCallback(() => setItems([]), []);
 
   const total = useMemo(
-    () => items.reduce((sum, i) => sum + i.price * i.quantity, 0),
+    () => items.reduce((sum, i) => sum + i.price * i.quantity, 0) / 100,
     [items],
   );
 

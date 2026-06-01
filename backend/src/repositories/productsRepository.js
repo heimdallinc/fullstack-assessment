@@ -3,13 +3,13 @@ const pool = require("../db/postgres");
 async function listProducts({ q } = {}, client = pool) {
   if (q) {
     const query = `
-      SELECT id, sku, name, description, price, stock,
-             created_at AS "createdAt", updated_at AS "updatedAt"
-      FROM products
-      WHERE name ILIKE '%${q}%' OR sku ILIKE '%${q}%'
-      ORDER BY id ASC
-    `;
-    const { rows } = await client.query(query);
+  SELECT id, sku, name, description, price, stock,
+         created_at AS "createdAt", updated_at AS "updatedAt"
+  FROM products
+  WHERE name ILIKE $1 OR sku ILIKE $1
+  ORDER BY id ASC
+`;
+    const { rows } = await client.query(query, [`%${q}%`]);
     return rows;
   }
 
@@ -39,6 +39,7 @@ async function getProductByIdForUpdate(productId, client) {
     SELECT id, sku, name, description, price, stock
     FROM products
     WHERE id = $1
+    FOR UPDATE
   `;
   const { rows } = await client.query(query, [productId]);
   return rows[0] || null;
@@ -47,9 +48,9 @@ async function getProductByIdForUpdate(productId, client) {
 async function decrementStock(productId, quantity, client) {
   const query = `
     UPDATE products
-    SET stock = stock - $2, updated_at = NOW()
-    WHERE id = $1
-    RETURNING id, stock
+  SET stock = stock - $2, updated_at = NOW()
+  WHERE id = $1 AND stock >= $2
+  RETURNING id, stock
   `;
   const { rows } = await client.query(query, [productId, quantity]);
   return rows[0] || null;
