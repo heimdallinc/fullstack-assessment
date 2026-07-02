@@ -2,51 +2,77 @@ import type { Order, Product } from "./types";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:3000";
 
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+    this.name = "ApiError";
+  }
+}
+
 async function request<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
+  const { headers, ...restInit } = init;
   const res = await fetch(`${API_URL}${path}`, {
     headers: {
       "Content-Type": "application/json",
-      ...(init.headers || {}),
+      ...(headers as Record<string, string> || {}),
     },
-    ...init,
+    ...restInit,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data?.error || res.statusText);
+    throw new ApiError(data?.error || res.statusText, res.status);
   }
   return data as T;
 }
 
-export function listProducts(q?: string): Promise<Product[]> {
+// Added optional init?: RequestInit parameter to support passing AbortSignal for request cancellation
+export function listProducts(q?: string, init?: RequestInit): Promise<Product[]> {
   const qs = q ? `?q=${encodeURIComponent(q)}` : "";
-  return request<Product[]>(`/products${qs}`);
+  return request<Product[]>(`/products${qs}`, init);
 }
 
-export function getProduct(id: number | string): Promise<Product> {
-  return request<Product>(`/products/${id}`);
+// Added optional init?: RequestInit parameter to support AbortSignal to prevent race conditions on fast page switching
+export function getProduct(id: number | string, init?: RequestInit): Promise<Product> {
+  return request<Product>(`/products/${id}`, init);
 }
 
-export function createOrder(body: {
-  customerId: string;
-  items: { productId: number; quantity: number }[];
-  totalAmount: number;
-}): Promise<Order> {
+export function createOrder(
+  body: {
+    customerId: string;
+    items: { productId: number; quantity: number }[];
+    totalAmount: number;
+  },
+  idempotencyKey?: string,
+): Promise<Order> {
+  const headers: Record<string, string> = {};
+  if (idempotencyKey) {
+    headers["Idempotency-Key"] = idempotencyKey;
+  }
   return request<Order>("/orders", {
     method: "POST",
+    headers,
     body: JSON.stringify(body),
   });
 }
 
-export function getOrder(id: number | string): Promise<Order> {
-  return request<Order>(`/orders/${id}`);
+// Added optional init?: RequestInit parameter to allow aborting of polling status checks during unmounts
+export function getOrder(id: number | string, init?: RequestInit): Promise<Order> {
+  return request<Order>(`/orders/${id}`, init);
 }
 
-export function chargeOrder(orderId: number): Promise<{ order: Order }> {
+export function chargeOrder(orderId: number, idempotencyKey?: string): Promise<{ order: Order }> {
+  const headers: Record<string, string> = {};
+  if (idempotencyKey) {
+    headers["Idempotency-Key"] = idempotencyKey;
+  }
   return request<{ order: Order }>(`/payments/charge`, {
     method: "POST",
+    headers,
     body: JSON.stringify({ orderId }),
   });
 }
